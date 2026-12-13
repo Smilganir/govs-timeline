@@ -1,0 +1,230 @@
+(()=>{
+const root=document.querySelector('#historical-context'),data=JSON.parse(document.querySelector('#history-data').textContent),format=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}),dateFmt=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
+const day=s=>Date.parse(s+'T00:00:00Z'), yr=y=>day(`${y}-07-01`), date=s=>dateFmt.format(day(s)), start=day('1948-01-01'),end=day('2027-01-01');
+const firstDeathsYear=1950;for(const key of ['civilian','memorial'])data[key]=data[key].filter(([y])=>y>=firstDeathsYear);
+const host=root.querySelector('.hist-panels'), tip=root.querySelector('.hist-detail'), eventList=root.querySelector('.hist-event-list');
+const lang=document.documentElement.lang, en=lang==='en';
+const charts=new Set(['deaths']);
+const chartLabels=en?{deaths:'Deaths',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation'}:{deaths:'הרוגים',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה'};
+const listWrap=eventList.closest('details'),listScroll=eventList.closest('.hist-list-scroll'),listEmpty=root.querySelector('.hist-list-empty');
+const catColors=['var(--hist-state)','var(--hist-agreement)','var(--hist-soc)','var(--hist-pol)','var(--hist-disaster)','var(--hist-war)'];
+const setTip=(title,meta,body,url,extra)=>{tip.replaceChildren();tip.hidden=!title;for(const [tag,text] of [['b',title],['small',meta],['p',body]]){if(text){const n=document.createElement(tag);n.textContent=text;tip.append(n)}}for(const [link,label] of [[url,'Source'],[extra,'Additional source']]){if(!link)continue;const a=document.createElement('a');a.href=link;a.textContent=label;a.target='_blank';a.rel='noopener';tip.append(a)}};
+const events=data.events.map((e,i)=>({...e,i}));
+// Use dates in office, not the Knesset at the formation of the cabinet.
+function eventOffice(date){
+ const chamber=D.k.findLastIndex(start=>start<=date)+1;
+ const gov=D.g.find(g=>g.s<=date&&(!g.e||date<g.e));
+ if(!gov)return {chamber,number:null,pm:2198}; // Provisional cabinet, before Government 1.
+ const transitions={
+  13:[['1969-02-26',2142,true]],
+  25:[['1995-11-05',456,false]],
+  30:[['2006-01-04',1064,true],['2006-04-14',1064,false]],
+  36:[['2022-07-01',23594,false]],
+ };
+ const next=transitions[gov.n]?.findLast(([start])=>start<=date);
+ return {chamber,number:gov.n,pm:next?.[1]??gov.pm[0],acting:next?.[2]??false};
+}
+function renderList(){
+ eventList.replaceChildren();
+ for(const e of [...events].reverse()){
+  const office=eventOffice(e.d), row=document.createElement('tr'), b=document.createElement('button'), time=document.createElement('time');
+  row.dataset.eventDate=e.d;row.dataset.eventCategory=e.c; row.style.setProperty('--event-color',catColors[e.c]);
+  b.type='button';b.dataset.event=e.i;b.setAttribute('aria-expanded',String(e.i===openEvent));
+  const dot=document.createElement('i'),label=document.createElement('span');dot.className='hist-dot';dot.setAttribute('aria-hidden','true');label.textContent=e.t;b.append(dot,label);b.setAttribute('aria-label',`${e.t} · ${data.cats[e.c]}`);b.title=data.cats[e.c];
+  time.dateTime=e.d;time.textContent=date(e.d);
+  const officeName=EN_NAMES[office.pm];
+  const vals=[time,b,office.chamber||'Not yet seated',office.number??'Provisional',officeName+(office.acting?' (acting)':'')];
+  for(const [i,v] of vals.entries()){const cell=row.insertCell();cell.append(v);if(i===2&&!office.chamber)cell.className='hist-no-office';}
+  eventList.append(row);
+ }
+}
+let shownListTerm;
+function syncListTerm(scroll=false){
+ const g=D.g[selG],finish=g.e||utcDay.format(new Date());
+ const key=`${g.n}|${g.s}|${finish}`, changed=shownListTerm!==key;
+ if(!changed&&!scroll)return;
+ shownListTerm=key;
+ const rows=[...eventList.rows],matches=rows.filter(row=>row.dataset.eventDate>=g.s&&row.dataset.eventDate<(g.e||'9999-12-31')&&row.dataset.eventDate<=finish);
+ if(changed){
+  for(const row of rows)delete row.dataset.term;
+  matches.forEach((row,i)=>{row.dataset.term=matches.length===1?'only':i===0?'first':i===matches.length-1?'last':'middle';});
+  listEmpty.hidden=!!matches.length;
+  listEmpty.textContent=matches.length?'':`No events are listed for Government ${g.n}.`;
+ }
+ if(!listWrap.open||histContent.hidden)return;
+ const target=matches[0]||rows.find(row=>row.dataset.eventDate<g.s);
+ const heading=eventList.previousElementSibling;
+ listScroll.scrollTop=target?listScroll.scrollTop+target.getBoundingClientRect().top-listScroll.getBoundingClientRect().top-heading.getBoundingClientRect().height-listScroll.clientTop-2:0;
+}
+listWrap.addEventListener('toggle',()=>{if(listWrap.open)syncListTerm(true);});
+const marker=(i)=>`<span class="hist-dot" style="--dot:${catColors[i]}"></span>`;
+let activeCats=new Set(data.cats.keys());
+root.querySelector('.hist-legend').innerHTML=data.cats.map((c,i)=>`<button type="button" class="hist-cat-toggle on" data-cat="${i}" aria-pressed="true">${marker(i)}${safe(c)}</button>`).join('');
+root.querySelector('.hist-legend').addEventListener('click',e=>{const b=e.target.closest('.hist-cat-toggle');if(!b)return;const c=+b.dataset.cat;if(activeCats.has(c))activeCats.delete(c);else activeCats.add(c);b.classList.toggle('on',activeCats.has(c));b.setAttribute('aria-pressed',String(activeCats.has(c)));if(events[openEvent]?.c===c&&!activeCats.has(c)){setEventExpanded(null);setTip(null);}draw();});
+const ruler=document.createElement('canvas').getContext('2d');
+function eventLabels(events,x,left,right){
+ const labels=new Map(),font=getComputedStyle(host);ruler.font=`10px ${font.fontFamily}`;
+ for(const cat of data.cats.keys()){
+  const lane=events.filter(e=>e.c===cat).map(e=>({...e,X:x(day(e.d))})).sort((a,b)=>a.X-b.X||a.i-b.i);
+  const used=lane.map(e=>[e.X-8,e.X+8]);
+  const candidates=lane.filter(e=>!e.direct).flatMap(e=>[...new Set([e.s,e.t].filter(Boolean))].flatMap(text=>{
+   const w=Math.ceil(ruler.measureText(text).width)+5;
+   return [[e.X+10,e.X+10+w],[e.X-10-w,e.X-10]].filter(([a,b])=>a>=left&&b<=right&&!used.some(([lo,hi])=>lo<b&&hi>a)).map(([a,b])=>({i:e.i,text,a,b,w,abbr:text!==e.t}));
+  })).sort((a,b)=>a.w-b.w||a.i-b.i||Number(a.abbr)-Number(b.abbr)||b.a-a.a);
+  for(const {i,text,a,b} of candidates){if(labels.has(i)||used.some(([lo,hi])=>lo<b+2&&hi>a-2))continue;labels.set(i,{text,x:(a+b)/2});used.push([a-2,b+2]);}
+ }
+ return labels;
+}
+const period=document.querySelector('.hist-selected'), utcDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jerusalem'});
+const termCivilian=root.querySelector('.hist-term-civilian');
+const countToggle=termCivilian.querySelector('.hist-count-toggle');
+const method=document.getElementById('gov-header-method'), methodSummary=method.querySelector('summary');
+let openedFromCount=false;
+function syncCountExpanded(){countToggle.setAttribute('aria-expanded',String(method.open));}
+function returnToCount(){
+ openedFromCount=false;
+ countToggle.scrollIntoView({block:'start',inline:'nearest'});
+ countToggle.focus({preventScroll:true});
+}
+countToggle.addEventListener('click',()=>{
+ if(method.open){method.open=false;syncCountExpanded();returnToCount();return;}
+ openedFromCount=true;
+ method.open=true;
+ syncCountExpanded();
+ method.scrollIntoView({block:'start',inline:'nearest'});
+ methodSummary.focus({preventScroll:true});
+});
+method.addEventListener('toggle',()=>{
+ syncCountExpanded();
+ if(!method.open&&openedFromCount)returnToCount();
+});
+let bounds=null, openEvent=null;
+function setEventExpanded(id){openEvent=id;for(const el of root.querySelectorAll('[data-event]'))el.setAttribute('aria-expanded',String(+el.dataset.event===id));updateEventHighlight();}
+function updateEventHighlight(){
+ const selected=host.querySelector('.hist-mark[aria-expanded="true"]'), overlay=host.querySelector('.hist-event-highlight');if(!overlay)return;
+ if(!selected){overlay.setAttribute('visibility','hidden');return;}
+ const hit=selected.firstElementChild,X=hit.getAttribute('cx'),Y=+hit.getAttribute('cy');
+ const [line,ring,dot]=overlay.children;
+ for(const attr of ['x1','x2'])line.setAttribute(attr,X);
+ line.setAttribute('y1',Y+10);line.setAttribute('y2',bounds.eventBottom);
+ ring.setAttribute('cx',X);ring.setAttribute('cy',Y);
+ dot.setAttribute('d',selected.querySelector('.hist-diamond').getAttribute('d'));
+ overlay.style.setProperty('--hist-event-color',catColors[events[openEvent].c]);overlay.setAttribute('visibility','visible');
+}
+function revealListSelection(id){
+ const hit=host.querySelector(`.hist-mark[data-event="${id}"] circle`);if(!hit)return;
+ const chart=hit.ownerSVGElement,scroller=usesSharedScroll()?sharedTimeline:host;
+ const chartBox=chart.getBoundingClientRect(),scale=chartBox.width/historyChartUnits();
+ const center=chartBox.left-scroller.getBoundingClientRect().left+scroller.scrollLeft+Number(hit.getAttribute('cx'))*scale;
+ showHorizontal(scroller,center-17,34);
+ const guide=host.querySelector('.hist-event-highlight line').getBoundingClientRect();
+ if(guide.bottom>innerHeight-16)window.scrollBy({top:guide.bottom-innerHeight+16,behavior:'instant'});
+}
+function syncPeriod(){
+ if(!bounds)return;const g=D.g[selG];if(!g)return;const {x,top,bottom}=bounds, finish=g.e||utcDay.format(new Date()),[lo,span]=periodSpan(g);
+ for(const rect of host.querySelectorAll('.hist-selected-period')){const death=!!rect.closest('.hist-deaths-svg'),econ=!!rect.closest('.hist-econ-svg');rect.dataset.gov=g.n;rect.dataset.start=g.s;rect.dataset.end=finish;rect.setAttribute('x',lo);rect.setAttribute('width',span);rect.setAttribute('y',death?24:econ?10:top);rect.setAttribute('height',death?+rect.ownerSVGElement.getAttribute('height')-42:econ?+rect.ownerSVGElement.getAttribute('height')-29:bottom-top);rect.style.strokeDasharray=g.e?'none':'2 1';}
+ for(const marker of host.querySelectorAll('[data-vote-gov]'))marker.classList.toggle('vote-selected',+marker.dataset.voteGov===g.n);
+ period.textContent=`Government ${g.n} · ${date(g.s)} to ${g.e?date(g.e)+' (exclusive)':'today'}`;
+ const [count,partial]=D.headerStats[g.n].civilian;
+ termCivilian.dataset.coverage=count===null?'none':partial?'partial':'observed';
+}
+let headingOffset=0;
+function placeSharedHeading(heading){const scroll=usesSharedScroll()?sharedTimeline:host;const units=historyChartUnits()/(host.querySelector('.hist-svg')?.getBoundingClientRect().width||LM+WW+6);heading?.setAttribute('transform',`translate(${scroll.scrollLeft*units+headingOffset},0)`);}
+function draw(){
+ const shared=sharedPortrait.matches;const visibleWidth=sharedTimeline.clientWidth;
+ sharedTimeline.style.setProperty('--shared-visible',`${visibleWidth}px`);
+ if(histContent.hidden){syncPeriod();return;}
+ const W=historyChartUnits(),compact=shared||W<550,L=LM,R=W-LM-WW;
+ const x=t=>+(L+(t-start)/(end-start)*(W-L-R)).toFixed(3), lanes=data.cats.map((_,i)=>i);
+ const laneY=Object.fromEntries(lanes.map((c,i)=>[c,12+i*(compact?17:19)]));
+ const divider=laneY[lanes.at(-1)]+(activeCats.has(5)?31:12), top=24, bottom=top+(compact?74:88), H=bottom+18, max=3000, y=v=>+(bottom-v*(bottom-top)/max).toFixed(2);
+ const shownEvents=events.filter(e=>activeCats.has(e.c));
+ const labels=eventLabels(shownEvents,x,L,W-R);
+ const rules=D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="3" y2="${divider}"/>`).join('')+Object.values(laneY).map(v=>`<line class="hist-guide" x1="${L}" x2="${W-R}" y1="${v}" y2="${v}"/>`).join('')+`<line class="hist-rule" x1="${L}" x2="${W-R}" y1="${divider}" y2="${divider}"/>`;
+ const marks=shownEvents.map(e=>{const X=x(day(e.d)),Y=laneY[e.c],r=compact?3.4:4.7,label=labels.get(e.i),directX=Math.min(W-R-ruler.measureText(e.direct||'').width/2-7,X);return `<g class="hist-mark" style="--hist-event-color:${catColors[e.c]}" role="button" tabindex="0" data-event="${e.i}" aria-expanded="${e.i===openEvent}" data-chart-tip="${safe(e.t)} · ${date(e.d)}" aria-label="${safe(e.t)}: ${date(e.d)}"><circle cx="${X}" cy="${Y}" r="7" fill="transparent"/><path class="hist-diamond" d="M${X} ${Y-r}l${r} ${r}l-${r} ${r}l-${r} -${r}Z" fill="var(--hist-event-color)" pointer-events="none"/>${e.direct?`<path class="hist-direct-leader" d="M${X} ${Y+6} V${Y+10} L${directX} ${Y+13}" fill="none"/><text class="hist-event-label hist-direct-label" text-anchor="middle" x="${directX}" y="${Y+24}">${safe(e.direct)}</text>`:label?`<text class="hist-event-label" text-anchor="middle" x="${label.x}" y="${Y+3.4}">${safe(label.text)}</text>`:''}</g>`}).join('');
+ const deathGuides=D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="${top}" y2="${bottom}"/>`).join('');
+ const tickValues=compact?[0,1000,2000,3000]:[0,500,1000,1500,2000,2500,3000];
+ const yTicks=tickValues.map(v=>`<line class="hist-rule${v===0?' zero':''}" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-4}" y="${y(v)+3}" text-anchor="end">${format.format(v)}</text>`).join('');
+ const years=compact?[1950,1970,1990,2010,2023]:[1950,1960,1970,1980,1990,2000,2010,2020,2023];
+ const xTicks=years.map(v=>`<text class="${v===2023?'hist-2023-tick':''}" x="${x(day(`${v}-01-01`))}" y="${H-5}" text-anchor="${compact&&v===2023?'end':'middle'}">${v}</text>`).join('');
+ const memorial=new Map(data.memorial);
+ const peaks=[1973,2023].map(a=>{const c=data.civilian.find(([year])=>year===a)?.[1]??0,m=memorial.get(a)??0;return `<text class="hist-peak-label" x="${x(yr(a))}" y="${y(c+m)-4}" style="direction:ltr;unicode-bidi:isolate" text-anchor="middle"><tspan class="hist-peak-year" font-weight="400">${a}</tspan><tspan font-weight="400"> · </tspan><tspan class="hist-peak-count" fill="var(--hist-burgundy)" font-weight="700">${format.format(c)}</tspan><tspan font-weight="400"> / </tspan><tspan class="hist-peak-count" fill="var(--hist-memorial)" font-weight="700">${format.format(m)}</tspan></text>`;}).join('');
+ const display=data.civilian.map(([a,c],i)=>{
+  const m=memorial.get(a); if(m==null)return '';
+  const lo=x(day(`${a}-01-01`)),hi=x(day(`${a+1}-01-01`)),span=hi-lo,pad=span*.13,left=lo+pad,width=span-2*pad,partial=a>=2025;
+  const txt=`${a}: ${format.format(c)} civilian deaths from hostile acts, ${format.format(m)} security-force deaths${a>=2025?' · partial security-force register':''}`;
+  return `<g class="hist-year-stack" data-stack-year="${a}"><rect class="hist-bar" data-series="civilian" data-value="${c}" x="${left}" y="${y(c)}" width="${width}" height="${bottom-y(c)}" fill="var(--hist-burgundy)"/><rect class="hist-bar hist-memorial-bar${partial?' hist-partial':''}" data-series="memorial" data-value="${m}" ${partial?'data-coverage="partial"':''} x="${left}" y="${y(c+m)}" width="${width}" height="${y(c)-y(c+m)}" fill="var(--hist-memorial)"/><rect class="hist-year-hit" data-point="${i}" data-chart-tip="${safe(txt)}" data-deaths-year="${a}" data-civilian="${c}" data-memorial="${m}" x="${lo}" y="${top}" width="${span}" height="${bottom-top}" fill="transparent" tabindex="0" role="button" aria-label="${txt}"><title>${txt}</title></rect></g>`;
+ }).join('');
+ const headingY=14, legend=[['Civilians','--hist-burgundy',433],['Security-force deaths','--hist-memorial',549]].map(([label,color,right])=>`<rect class="${color==='--hist-memorial'?'hist-memorial-swatch':''}" x="${right-9}" y="${headingY-7}" width="9" height="8" fill="var(${color})"/><text class="hist-swatch-text" direction="ltr" x="${right+3}" y="${headingY}" text-anchor="start">${label}</text>`).join('');
+ const mkSvg=(extra,height,label,inside)=>`<svg class="hist-svg ${extra}" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" aria-label="${safe(label)}">${inside}</svg>`;
+ const eventSvg=mkSvg('hist-events-svg',divider+2,en?'Key events by date':'אירועים מרכזיים לפי תאריך',`<rect class="hist-selected-period" aria-hidden="true"/>${rules}${marks}<g class="hist-event-highlight" aria-hidden="true" visibility="hidden"><line/><circle r="8.5"/><path/></g>`);
+ const annual=mkSvg('hist-deaths-svg',H,en?'Security-force deaths and civilians killed in hostile acts by year':'הרוגים לפי שנה',`<rect class="hist-selected-period" aria-hidden="true"/>${deathGuides}${yTicks}<g id="hist-casualty" aria-label="Security-force deaths and civilians killed in hostile acts by year"><g class="hist-casualty-heading"><text class="hist-casualty-title" x="0" y="${headingY}" direction="ltr" text-anchor="start">Security-force deaths and civilians killed in hostile acts</text>${legend}<text class="hist-omission-note" direction="ltr" x="250" y="${headingY}" text-anchor="start">* <tspan direction="ltr" unicode-bidi="embed">1948–1949</tspan> omitted</text></g>${display}${peaks}</g>${xTicks}`);
+ const was=host.scrollLeft; host.querySelector('.hist-events-svg')?.remove(); host.prepend(document.createRange().createContextualFragment(eventSvg));
+ const control=host.querySelector('.hist-chart-controls');
+ let after=host.querySelector('.hist-chart-rows');if(!after){after=document.createElement('div');after.className='hist-chart-rows';host.append(after);}
+ after.innerHTML=(charts.has('deaths')?annual:'')+(charts.has('vote')?lowerVoteChart(mkSvg,x,years,L,W-R,compact):'')+Object.keys(econConfig).filter(k=>charts.has(k)).map(k=>lowerEconomicChart(k,mkSvg,x,years,L,W-R,compact)).join('');
+ for(const note of root.querySelectorAll('.hist-series-note,.hist-casualty-caveat'))note.hidden=!charts.has('deaths');
+ for(const button of control.querySelectorAll('button'))button.setAttribute('aria-pressed',String(charts.has(button.dataset.lowerChart)));
+ host.scrollLeft=was;
+  if(charts.has('deaths')){const heading=host.querySelector('.hist-casualty-heading'),legendLeft=Math.min(...[...heading.querySelectorAll('.hist-swatch-text')].map(el=>el.getBBox().x));const note=heading.querySelector('.hist-omission-note');note.setAttribute('text-anchor','start');note.setAttribute('x',Math.max(...[...heading.children].filter(el=>el!==note).map(el=>{const b=el.getBBox();return b.x+b.width}))+10);const headingWidth=shared?visibleWidth*W/host.querySelector('.hist-svg').getBoundingClientRect().width:W;if(heading.getBBox().width>headingWidth-10){heading.classList.add('hist-heading-compact');let cursor=0;for(const el of [...heading.children].sort((a,b)=>a.getBBox().x-b.getBBox().x)){const r=el.getBBox();el.setAttribute('x',+el.getAttribute('x')+cursor-r.x);cursor+=r.width+(el.tagName==='rect'?4:2);}}const box=heading.getBBox(); headingOffset=(headingWidth-box.width)/2-box.x;
+ if(shared)placeSharedHeading(heading);else heading.setAttribute('transform',`translate(${headingOffset},0)`);
+ }
+ bounds={x,top:3,bottom:divider,eventBottom:divider};syncPeriod();updateEventHighlight();
+}
+const econConfig={growth:{title:en?'Real GDP per person growth':'צמיחת התמ״ג הריאלי לנפש',sub:en?'Annual change · Israel and United States · 1951–2025':'שינוי שנתי · ישראל וארה״ב · 1951–2025',cap:en?'1961 onward: World Bank. 1951–1960: Maddison Project historical reconstruction (dotted).':'מ־1961: הבנק העולמי. 1951–1960: שחזור היסטורי של פרויקט Maddison (קו מנוקד).',rows:data.gdp,range:[-10,18],ticks:[-10,0,10],color:'var(--hist-eco)'},defense:{title:en?'Civilian and defense public consumption':'צריכה ציבורית: אזרחית וביטחונית',sub:en?'Share of public consumption, current prices · 1950–2025':'חלק מהצריכה הציבורית, במחירים שוטפים · 1950–2025',cap:en?'Denominator: total public consumption, not the state budget. Source: Israel Central Bureau of Statistics; pre-2006 totals come from the original publication.':'מכנה: סך הצריכה הציבורית, לא כלל תקציב המדינה. מקור: הלמ״ס; עד 2005 הסך נלקח מחוברת המקור.',rows:data.spend,range:[0,100],ticks:[0,50,100],color:'var(--hist-eco)'},inflation:{title:en?'Inflation':'אינפלציה',sub:en?'Annual average CPI change · Israel and United States · 1952–2025':'שינוי בממוצע השנתי של מדד המחירים לצרכן · ישראל וארה״ב · 1952–2025',cap:en?'1960 onward: World Bank. Earlier: Bank of Israel and BLS. The US 2025 average covers 11 months (October missing).':'מ־1960: הבנק העולמי. לפני כן: בנק ישראל ו־BLS. ממוצע ארה״ב ב־2025 כולל 11 חודשים בלבד (אוקטובר חסר).',rows:data.inflation,range:[-30,480],ticks:[0,200,400],color:'var(--hist-infl)'}};
+function econLabels(k){return k==='defense'?(en?['Civilian','Defense']:['אזרחית','ביטחון']):(en?['Israel','United States']:['ישראל','ארצות הברית']);}
+const isPartialUS=(k,y,j)=>k==='inflation'&&y===2025&&j===1;
+function econSources(k,y){const v=data.econSources;return k==='defense'?(y>=2014?[v.cbs5]:[v.cbs1,y>=2006?v.cbs2:data.econOld]):k==='growth'?(y<=1960?[v.madd]:[v.gdp]):y<1960?[y===1952?v.boi55:v.boicpi,v.fred]:[v.cpi,y===2025?v.bls:null];}
+function econBody(k,row){const yr=row[0];return econLabels(k).map((label,j)=>`${label}: ${Number.isFinite(row[j+1])?format.format(row[j+1]*100)+'%':en?'No data':'אין מידע'}${isPartialUS(k,yr,j)?(en?' (11 months)':' (11 חודשים)'):''}`).join(' · ');}
+function lowerEconomicChart(k,mkSvg,x,years,left,right,compact){
+ const c=econConfig[k], colors=[c.color,'var(--hist-neutral)'],labels=econLabels(k),top=10,bottom=compact?86:102,H=bottom+19,y=r=>+(bottom-(100*r-c.range[0])/(c.range[1]-c.range[0])*(bottom-top)).toFixed(2),px=t=>x(yr(t));
+ let svg='<rect class="hist-selected-period" aria-hidden="true"/>'+D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="${top}" y2="${bottom}"/>`).join('');
+ svg+=c.ticks.map(v=>`<line class="hist-rule${v===0?' zero':''}" x1="${left}" x2="${right}" y1="${y(v/100)}" y2="${y(v/100)}"/><text x="${left-4}" y="${y(v/100)+3}" text-anchor="end">${v}%</text>`).join('');
+ if(k==='inflation'){const prev=c.rows.find(r=>r[0]===2024),last=c.rows.find(r=>r[0]===2025);svg+=`<line x1="${px(2024)}" x2="${px(2025)}" y1="${y(prev[2])}" y2="${y(last[2])}" stroke="${colors[1]}" stroke-dasharray="1 3"/><circle cx="${px(2025)}" cy="${y(last[2])}" r="3.6" fill="var(--card)" stroke="${colors[1]}"/>`;}
+ for(let j=0;j<2;j++)for(const [keep,dash] of (k==='growth'?[[t=>t<1961,'2 3'],[t=>t>=1961,j?'4 4':'']]:[[()=>true,j?'4 4':'']])){let last=null,d='';for(const row of c.rows){const t=row[0],v=row[j+1];if(!keep(t)||!Number.isFinite(v)||isPartialUS(k,t,j)){last=null;continue;}d+=`${last!==null&&t===last+1?'L':'M'}${px(t)} ${y(v)} `;last=t;}svg+=`<path class="vote-line" d="${d}" stroke="${colors[j]}"${dash?` stroke-dasharray="${dash}"`:''}/>`;}
+ for(const [i,row] of c.rows.entries()){if(row.slice(1).every(v=>!Number.isFinite(v)))continue;const year=row[0],tip=`${year} · ${econBody(k,row)}`,lo=x(day(`${year}-01-01`)),hi=x(day(`${year+1}-01-01`));svg+=`<rect class="econ-year-hit" data-econ-key="${k}" data-econ-index="${i}" data-chart-tip="${safe(tip)}" tabindex="0" role="button" aria-label="${safe(tip)}" x="${lo}" y="${top}" width="${hi-lo}" height="${bottom-top}" fill="transparent"/>`;}
+ svg+=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join('');
+ const topHtml=`<div class="hist-votes-legend hist-econ-legend" dir="${en?'ltr':'rtl'}"><b>${c.title}</b><span>${c.sub.replace(/\d{4}–\d{4}/g,m=>`<bdi>${m}</bdi>`)}</span>${labels.map((t,j)=>`<span><i style="--swatch:${colors[j]}"></i>${t}</span>`).join('')}</div>`;
+ return topHtml+mkSvg(`hist-econ-svg hist-${k}-svg`,H,c.title,svg)+`<p class="hist-econ-caption" dir="${en?'ltr':'rtl'}">${c.cap}</p>`;
+}
+
+function initChartControls(){
+ const controls=document.createElement('div');controls.className='hist-chart-controls';controls.dir='ltr';controls.setAttribute('role','group');controls.setAttribute('aria-label',en?'Timeline charts':'תרשימים בציר');
+ for(const k of ['vote','defense','inflation','growth','deaths']){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.textContent=chartLabels[k];button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
+}
+function lowerVoteChart(mkSvg,x,years,left,right,compact){
+ const top=10,bottom=compact?86:101,H=bottom+19,y=n=>+(bottom-n/voteDen*(bottom-top)).toFixed(2),values=[0,50,100];
+ const axes=values.map(v=>`<line class="vote-guide" x1="${left}" x2="${right}" y1="${y(v*1.2)}" y2="${y(v*1.2)}"/><text x="${left-4}" y="${y(v*1.2)+3}" text-anchor="end">${v}%</text>`).join('');
+ const marks=[], guides=[];
+ const lines=Object.entries(voteMode).map(([key,[label,color]],k)=>{let previous=false;const d=voteRows.map((row,i)=>{const n=row[k];if(n==null){previous=false;return '';}const X=x(day(row[3])),Y=y(n),seg=`${previous?'L':'M'}${X} ${Y}`;previous=true;
+ if(k===0)guides.push(`<line class="lower-vote-current" data-vote-gov="${D.g[i].n}" x1="${X}" x2="${X}" y1="${top}" y2="${bottom}"/>`);
+ const tip=`${en?'Government':'ממשלה'} ${D.g[i].n} · ${label}: ${n} / ${voteDen} (${votePct(n)})`;
+ marks.push(`<g class="lower-vote-point" role="button" tabindex="0" data-vote-index="${i}" data-chart-tip="${safe(tip)}" aria-label="${safe(tip)}"><circle cx="${X}" cy="${Y}" r="7" fill="transparent"/><circle cx="${X}" cy="${Y}" r="${k===0?3.7:3}" fill="${color}" pointer-events="none"/></g>`);return seg;}).join(' ');return `<path class="vote-line vote-${key}" data-series="${key}" d="${d}" stroke="${color}"/>`;}).join('');
+ const ticks=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join(''), legend=Object.values(voteMode).map(([text,color])=>`<span><i style="--swatch:${color}"></i>${safe(text)}</span>`).join('');
+ const caption=en?'Share of all 120 seats. Gaps in abstentions mean the count is unverified.':'אחוז מתוך 120 מושבי הכנסת. הפסקה בקו הנמנעים מציינת שנתון ההימנעות לא אומת.';
+ return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span></div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`<style>.lower-vote-current{display:none}.lower-vote-current.vote-selected{display:block;stroke:var(--hist-period-ink);stroke-width:1;stroke-dasharray:2 1;vector-effect:non-scaling-stroke}</style>${axes}${guides.join('')}${lines}${marks.join('')}${ticks}`);
+}
+function lowerChartClick(e){
+ const toggle=e.target.closest('[data-lower-chart]');if(toggle){const k=toggle.dataset.lowerChart;if(charts.has(k))charts.delete(k);else charts.add(k);if(k===tip.dataset.kind&&!charts.has(k))setTip(null);draw();return;}
+ const econ=e.target.closest('[data-econ-key]');if(econ){const k=econ.dataset.econKey,row=econConfig[k].rows[+econ.dataset.econIndex];setEventExpanded(null);clearChartHover();tip.dataset.kind=k;setTip(econConfig[k].title,String(row[0]),econBody(k,row),...econSources(k,row[0]));tip.scrollIntoView({block:'nearest'});return;}
+ const target=e.target.closest('[data-vote-index]');if(!target)return;const i=+target.dataset.voteIndex, row=voteRows[i],g=D.g[i];if(knFilter!==null&&kn[i]!==knFilter){knFilter=null;statSelection=null;}chooseGov(i);setEventExpanded(null);clearChartHover();tip.dataset.kind='vote';
+ const details=Object.values(voteMode).map(([label],k)=>`${label}: ${row[k]===null?(en?'Unverified':'לא אומת'):`${row[k]} / ${voteDen} (${votePct(row[k])})`}`).join(' · ');
+ setTip(`${chartLabels.vote} · ${en?'Government':'ממשלה'} ${g.n}`,date(row[3]),details,row[4]);tip.scrollIntoView({block:'nearest'});
+}
+function lowerChartKey(e){if(['Enter',' '].includes(e.key)&&e.target.closest('[data-vote-index],[data-econ-key]')){e.preventDefault();lowerChartClick(e);}}
+
+function selectPoint(e){
+ const el=e.target.closest('[data-event],[data-point]');if(!el)return;host.querySelectorAll('.is-active').forEach(x=>x.classList.remove('is-active'));el.closest('.hist-year-stack')?.classList.add('is-active');
+ if(el.hasAttribute('data-event')){tip.dataset.kind='event';const id=+el.dataset.event,a=data.events[id],wasOpen=openEvent===id;clearChartHover();mutedEventHover=el.matches('.hist-mark')?el:null;setEventExpanded(wasOpen?null:id);if(wasOpen){setTip(null);return;}setTip(a.t,`${date(a.d)} · ${data.cats[a.c]}`,a.note,a.u,a.extra);if(eventList.contains(el)){if(!activeCats.has(a.c)){activeCats.add(a.c);const toggle=root.querySelector(`.hist-cat-toggle[data-cat="${a.c}"]`);toggle.classList.add('on');toggle.setAttribute('aria-pressed','true');draw();}revealListSelection(id);}else tip.scrollIntoView({block:'nearest'});}
+ else {tip.dataset.kind='deaths';setEventExpanded(null);const [a,c]=data.civilian[+el.dataset.point];const m=data.memorial.find(([year])=>year===a)?.[1];setTip('Deaths by year',String(a),`Civilians: ${format.format(c)} · security-force deaths: ${format.format(m)} (includes non-operational deaths)${a===2025?' · 2025 partial (IDF: 88 soldiers killed in operational activity in 2025)':a===2026?' · 2026 partial (security-force deaths through Apr 16, 2026)':''}`,data.btl,data.memorialSource);const body=tip.querySelector('p');if(body){body.replaceChildren();for(const [k,name,n] of [['civilian','civilian deaths',c],['memorial','security-force deaths',m]]){const item=document.createElement('span'),sw=document.createElement('i');item.className=`death-tip-item ${k}`;item.append(sw,`${name}: ${format.format(n)}${k==='memorial'?' (includes non-operational deaths)':''}`);body.append(item);}if(a===2023)body.append("All of 2023, not October 7 alone.");if(a===2025){const n=document.createElement('p'),link=document.createElement('a');n.className='death-idf-context';link.href='https://idfspokesperson.substack.com/p/2025-an-operational-year-in-review';link.target='_blank';link.rel='noopener';link.textContent="IDF year in review";n.append("The 64 shown are the partial register count. Separately, the IDF reported 88 soldiers killed in action in 2025. The two counts have different scope. ",link);body.after(n);}if(a===2026)body.append('2026 partial (security-force deaths through Apr 16, 2026)');}const links=tip.querySelectorAll('a:not(.death-idf-context a)');if(links.length===2){links[0].textContent='Source: National Insurance';links[1].textContent='Source: Israel’s fallen security forces database';}}
+
+}
+root.addEventListener('click',lowerChartClick);root.addEventListener('keydown',lowerChartKey);
+root.addEventListener('click',selectPoint);root.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('svg [data-event], svg [data-point]')){e.preventDefault();selectPoint(e)}});
+root.addEventListener('history-reopen',()=>{draw();syncListTerm(true);});
+initChartControls();
+document.addEventListener('gov-period-change',()=>{if(+host.querySelector('.hist-svg')?.getAttribute('width')!==historyChartUnits())draw();else syncPeriod();syncListTerm();});renderList();syncListTerm();draw();panTimeline(selG);let lastWidth=sharedTimeline.clientWidth;
+new ResizeObserver(()=>{if(sharedTimeline.clientWidth===lastWidth)return;lastWidth=sharedTimeline.clientWidth;draw()}).observe(sharedTimeline);
+sharedPortrait.addEventListener('change',()=>{draw();panTimeline(selG)});
+for(const scroller of [sharedTimeline,host])scroller.addEventListener('scroll',()=>{if(sharedPortrait.matches)placeSharedHeading(host.querySelector('.hist-casualty-heading'));},{passive:true});
+})();
