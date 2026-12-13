@@ -1280,4 +1280,4 @@ document.addEventListener('focusin',e=>{const el=e.target.closest(chartTipSelect
 document.addEventListener('focusout',e=>{if(chartTipTarget===e.target)clearChartHover();});
 document.addEventListener('click',e=>{const el=e.target.closest(chartTipSelector);if(el?.matches('.hist-mark'))return;if(e.pointerType==='touch'&&el&&!el.matches('#tl .stack-segment,#tl .bar'))placeChartHover(el);else if(e.pointerType==='touch'||e.target.closest('#tl'))clearChartHover();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')clearChartHover();});window.addEventListener('scroll',()=>{if(chartTipTarget&&chartTipTarget===document.activeElement)placeChartHover(chartTipTarget);else clearChartHover();},{passive:true,capture:true});window.addEventListener('resize',clearChartHover);
-</script><script src="history.js?v=casualty-header-fit-20261213"></script></body></html>
+</script><script src="history.js?v=casualty-period-full-20261213"></script></body></html>

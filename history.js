@@ -122,7 +122,7 @@ function revealListSelection(id){
 }
 function syncPeriod(){
  if(!bounds)return;const g=D.g[selG];if(!g)return;const {x,top,bottom}=bounds, finish=g.e||utcDay.format(new Date()),[lo,span]=periodSpan(g);
- for(const rect of host.querySelectorAll('.hist-selected-period')){const death=!!rect.closest('.hist-deaths-svg'),econ=!!rect.closest('.hist-econ-svg');rect.dataset.gov=g.n;rect.dataset.start=g.s;rect.dataset.end=finish;rect.setAttribute('x',lo);rect.setAttribute('width',span);rect.setAttribute('y',death?8:econ?10:top);rect.setAttribute('height',death?+rect.ownerSVGElement.getAttribute('height')-42:econ?+rect.ownerSVGElement.getAttribute('height')-29:bottom-top);rect.style.strokeDasharray=g.e?'none':'2 1';}
+ for(const rect of host.querySelectorAll('.hist-selected-period')){const death=!!rect.closest('.hist-deaths-svg'),econ=!!rect.closest('.hist-econ-svg');rect.dataset.gov=g.n;rect.dataset.start=g.s;rect.dataset.end=finish;rect.setAttribute('x',lo);rect.setAttribute('width',span);rect.setAttribute('y',death?8:econ?10:top);rect.setAttribute('height',death?+rect.ownerSVGElement.getAttribute('height')-9:econ?+rect.ownerSVGElement.getAttribute('height')-29:bottom-top);rect.style.strokeDasharray=g.e?'none':'2 1';}
  for(const marker of host.querySelectorAll('[data-vote-gov]'))marker.classList.toggle('vote-selected',+marker.dataset.voteGov===g.n);
  period.textContent=`ממשלה ${g.n} · ${date(g.s)} ${g.e?'עד '+date(g.e)+' (לא כולל)':'עד היום'}`;
  const [count,partial]=D.headerStats[g.n].civilian;
