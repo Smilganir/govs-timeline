@@ -267,7 +267,8 @@ html:not([data-theme="dark"]) #theme-toggle,html:not([data-theme="dark"]) .lang-
 .hist-chart-controls button{color:var(--tx);background:var(--form);border:1px solid var(--form-border);border-radius:4px;font:inherit;font-weight:650;padding:4px 8px;cursor:pointer;min-height:25px}
 .hist-chart-controls button[aria-pressed="true"]{background:var(--focus);color:var(--card);border-color:var(--focus)}
 .hist-chart-controls button:focus-visible,.lower-vote-point:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.hist-panels .hist-svg{display:block}.hist-votes-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;font-size:11px;color:var(--mut);margin-block:4px 0}.hist-votes-legend b{color:var(--tx)}.hist-votes-legend i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin-inline-end:3px;background:var(--swatch)}
+.hist-panels .hist-svg{display:block}.hist-votes-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;font-size:11px;color:var(--mut);margin-block:4px 0}.hist-votes-legend.hist-deaths-heading{align-items:baseline;column-gap:12px;row-gap:3px;padding-inline:4px;text-align:center}.hist-deaths-heading .hist-casualty-title{font-size:13px}.hist-deaths-key{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:3px 9px;font-size:10px}.hist-deaths-key i{width:8px;height:8px}@media(max-width:700px){.hist-deaths-heading .hist-casualty-title{flex-basis:100%;font-size:12px}}
+.hist-votes-legend b{color:var(--tx)}.hist-votes-legend i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin-inline-end:3px;background:var(--swatch)}
 .lower-vote-point{cursor:pointer}.lower-vote-point:hover circle,.lower-vote-point:focus-visible circle{stroke:var(--card);stroke-width:1.5;paint-order:stroke}
 @media(max-width:700px) and (orientation:portrait){#shared-timeline[data-axis="date"] .hist-chart-controls,#shared-timeline[data-axis="date"] .hist-votes-legend{position:sticky;left:0;width:var(--shared-visible,100%);box-sizing:border-box}.hist-chart-controls button{min-height:32px}}
 
@@ -1275,4 +1276,4 @@ document.addEventListener('focusin',e=>{const el=e.target.closest(chartTipSelect
 document.addEventListener('focusout',e=>{if(chartTipTarget===e.target)clearChartHover();});
 document.addEventListener('click',e=>{const el=e.target.closest(chartTipSelector);if(el?.matches('.hist-mark'))return;if(e.pointerType==='touch'&&el&&!el.matches('#tl .stack-segment,#tl .bar'))placeChartHover(el);else if(e.pointerType==='touch'||e.target.closest('#tl'))clearChartHover();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')clearChartHover();});window.addEventListener('scroll',()=>{if(chartTipTarget&&chartTipTarget===document.activeElement)placeChartHover(chartTipTarget);else clearChartHover();},{passive:true,capture:true});window.addEventListener('resize',clearChartHover);
-</script><script src="history.js?v=casualty-heading-20261213"></script></body></html>
+</script><script src="history.js?v=casualty-header-fit-20261213"></script></body></html>
