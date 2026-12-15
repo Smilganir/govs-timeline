@@ -5,6 +5,7 @@ const firstDeathsYear=1950;for(const key of ['civilian','memorial'])data[key]=da
 const host=root.querySelector('.hist-panels'), tip=root.querySelector('.hist-detail'), eventList=root.querySelector('.hist-event-list');
 const lang=document.documentElement.lang, en=lang==='en';
 const charts=new Set(['deaths']);
+const chartOrder=['vote','defense','inflation','growth','homicide','deaths'];
 let inflationFocus=true;
 const homicideRows={"files":[[1970,46],[1971,31],[1972,49],[1973,27],[1974,49],[1975,44],[1976,55],[1977,55],[1978,59],[1979,58],[1980,80],[1981,84],[1982,74],[1983,75],[1984,77],[1985,86],[1986,73],[1987,58],[1988,70],[1989,122],[1990,107],[1991,100],[1992,91],[1993,96],[1995,112],[1996,117],[1997,156],[1998,147],[1999,137]],"vict":[[2000,154],[2001,193],[2002,208],[2003,171],[2004,159],[2005,169],[2006,153],[2007,135],[2008,120],[2009,144],[2010,150],[2011,147],[2012,128],[2013,131],[2014,129],[2015,120],[2016,110],[2017,136],[2018,124],[2019,142],[2020,147],[2021,173],[2022,147],[2023,300],[2024,282],[2025,308]],"partial":[2026,254]};
 const chartLabels=en?{deaths:'Deaths',homicide:'Homicide',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation'}:{deaths:'הרוגים',homicide:'רצח',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה'};
@@ -178,7 +179,8 @@ function draw(){
  host.prepend(document.createRange().createContextualFragment(eventSvg));
  const control=host.querySelector('.hist-chart-controls');
  let after=host.querySelector('.hist-chart-rows');if(!after){after=document.createElement('div');after.className='hist-chart-rows';host.append(after);}
- after.innerHTML=(charts.has('deaths')?deathsHeading+annual:'')+(charts.has('homicide')?lowerHomicideChart(mkSvg,x,years,L,W-R,compact):'')+(charts.has('vote')?lowerVoteChart(mkSvg,x,years,L,W-R,compact):'')+Object.keys(econConfig).filter(k=>charts.has(k)).map(k=>lowerEconomicChart(k,mkSvg,x,years,L,W-R,compact)).join('');
+ const renderChart={deaths:()=>deathsHeading+annual,homicide:()=>lowerHomicideChart(mkSvg,x,years,L,W-R,compact),vote:()=>lowerVoteChart(mkSvg,x,years,L,W-R,compact)};
+ after.innerHTML=chartOrder.filter(k=>charts.has(k)).map(k=>renderChart[k]?.()??lowerEconomicChart(k,mkSvg,x,years,L,W-R,compact)).join('');
  for(const note of root.querySelectorAll('.hist-series-note,.hist-casualty-caveat'))note.hidden=!charts.has('deaths');
  for(const button of control.querySelectorAll('button'))button.setAttribute('aria-pressed',String(charts.has(button.dataset.lowerChart)));
  host.scrollLeft=was;
@@ -230,7 +232,7 @@ function lowerEconomicChart(k,mkSvg,x,years,left,right,compact){
 function initChartControls(){
  const controls=document.createElement('div');controls.className='hist-chart-controls';controls.dir='ltr';controls.setAttribute('role','group');controls.setAttribute('aria-label',en?'Timeline charts':'תרשימים בציר');
  const short=en?{vote:'Votes',defense:'Spend',inflation:'Inflation',growth:'Growth',homicide:'Murder',deaths:'Deaths'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה',homicide:'רצח',deaths:'הרוגים'};
- for(const k of ['vote','defense','inflation','growth','homicide','deaths']){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.innerHTML=`<span class="chart-full" aria-hidden="true">${safe(chartLabels[k])}</span><span class="chart-short" aria-hidden="true">${safe(short[k])}</span>`;button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
+ for(const k of chartOrder){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.innerHTML=`<span class="chart-full" aria-hidden="true">${safe(chartLabels[k])}</span><span class="chart-short" aria-hidden="true">${safe(short[k])}</span>`;button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
 }
 function lowerVoteChart(mkSvg,x,years,left,right,compact){
  const top=10,bottom=chartTall('vote',compact?86:101,compact?175:210),H=bottom+19,y=n=>+(bottom-n/voteDen*(bottom-top)).toFixed(2),values=[0,50,100];
@@ -290,7 +292,27 @@ function lowerChartKey(e){if(['Enter',' '].includes(e.key)&&e.target.closest('[d
 
 function selectPoint(e){
  const el=e.target.closest('[data-event],[data-point]');if(!el)return;host.querySelectorAll('.is-active').forEach(x=>x.classList.remove('is-active'));el.closest('.hist-year-stack')?.classList.add('is-active');
- if(el.hasAttribute('data-event')){tip.dataset.kind='event';const id=+el.dataset.event,a=data.events[id],wasOpen=openEvent===id;clearChartHover();mutedEventHover=el.matches('.hist-mark')?el:null;setEventExpanded(wasOpen?null:id);if(wasOpen){setTip(null);return;}setTip(a.t,`${date(a.d)} · ${data.cats[a.c]}`,a.note,a.u,a.extra);if(eventList.contains(el)){if(!activeCats.has(a.c)){activeCats.add(a.c);const toggle=root.querySelector(`.hist-cat-toggle[data-cat="${a.c}"]`);toggle.classList.add('on');toggle.setAttribute('aria-pressed','true');draw();}revealListSelection(id);}else tip.scrollIntoView({block:'nearest'});}
+ if(el.hasAttribute('data-event')){
+  const id=+el.dataset.event,a=data.events[id],office=eventOffice(a.d),index=D.g.findIndex(g=>g.n===office.number);
+  const fromList=eventList.contains(el),hadFocus=document.activeElement===el;
+  const changeGov=index>=0&&index!==selG;
+  clearChartHover();
+  mutedEventHover=el.matches('.hist-mark')?el:null;
+  if(openEvent===id&&!changeGov){setEventExpanded(null);setTip(null);return;}
+  if(index>=0&&knFilter!==null&&kn[index]!==knFilter){knFilter=null;statSelection=null;}
+  if(changeGov){chooseGov(index);panTimeline(index);}
+  tip.dataset.kind='event';
+  setEventExpanded(id);
+  const cabinet=index>=0?(en?`Government ${office.number}`:`ממשלה ${office.number}`):(en?'Provisional government':'הממשלה הזמנית');
+  setTip(a.t,`${date(a.d)} · ${data.cats[a.c]} · ${cabinet}`,a.note,a.u,a.extra);
+  if(fromList&&!activeCats.has(a.c)){
+   activeCats.add(a.c);const toggle=root.querySelector(`.hist-cat-toggle[data-cat="${a.c}"]`);
+   toggle.classList.add('on');toggle.setAttribute('aria-pressed','true');draw();
+  }
+  if(fromList||changeGov)revealListSelection(id);
+  if(!fromList)tip.scrollIntoView({block:'nearest'});
+  if(hadFocus&&!el.isConnected)host.querySelector(`.hist-mark[data-event="${id}"]`)?.focus({preventScroll:true});
+ }
  else {tip.dataset.kind='deaths';setEventExpanded(null);const [a,c]=data.civilian[+el.dataset.point];const m=data.memorial.find(([year])=>year===a)?.[1];setTip('Deaths by year',String(a),`Civilians: ${format.format(c)} · security-force deaths: ${format.format(m)} (includes non-operational deaths)${a===2025?' · 2025 partial (IDF: 88 soldiers killed in operational activity in 2025)':a===2026?' · 2026 partial (security-force deaths through Apr 16, 2026)':''}`,data.btl,data.memorialSource);const body=tip.querySelector('p');if(body){body.replaceChildren();for(const [k,name,n] of [['civilian','civilian deaths',c],['memorial','security-force deaths',m]]){const item=document.createElement('span'),sw=document.createElement('i');item.className=`death-tip-item ${k}`;item.append(sw,`${name}: ${format.format(n)}${k==='memorial'?' (includes non-operational deaths)':''}`);body.append(item);}if(a===2023)body.append("All of 2023, not October 7 alone.");if(a===2025){const n=document.createElement('p'),link=document.createElement('a');n.className='death-idf-context';link.href='https://idfspokesperson.substack.com/p/2025-an-operational-year-in-review';link.target='_blank';link.rel='noopener';link.textContent="IDF year in review";n.append("The 64 shown are the partial register count. Separately, the IDF reported 88 soldiers killed in action in 2025. The two counts have different scope. ",link);body.after(n);}if(a===2026)body.append('2026 partial (security-force deaths through Apr 16, 2026)');}const links=tip.querySelectorAll('a:not(.death-idf-context a)');if(links.length===2){links[0].textContent='Source: National Insurance';links[1].textContent='Source: Israel’s fallen security forces database';}}
 
 }
