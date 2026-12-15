@@ -307,6 +307,10 @@ html:not([data-theme="dark"]) #theme-toggle,html:not([data-theme="dark"]) .lang-
 .gov-summary-open,.gov-summary-close{border:1px solid var(--button-border);border-radius:6px;background:var(--form);color:var(--tx);font:inherit;font-size:12px;font-weight:650;line-height:1.2;cursor:pointer;min-height:32px;padding:6px 10px;white-space:nowrap;box-shadow:0 1px 2px #0001}
 .gov-summary-open{position:absolute;top:12px;right:clamp(12px,3vw,42px);z-index:1}
 .gov-summary-open:hover,.gov-summary-close:hover{border-color:var(--focus);background:var(--hover)}
+@media(prefers-reduced-motion:no-preference){
+ .gov-summary-open.term-summary-cue{animation:term-summary-cue 850ms ease-in-out 1}
+ @keyframes term-summary-cue{0%,100%{box-shadow:0 0 0 0 transparent}45%{box-shadow:0 0 0 3px var(--button-border)}}
+}
 .gov-summary-open[aria-expanded=true]{background:var(--button-on);border-color:var(--button-on);color:#fff}
 .gov-summary-open:focus-visible,.gov-summary-close:focus-visible,.gov-summary a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .gov-summary{width:min(690px,calc(100% - 24px));max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--pop-border);border-radius:12px;background:var(--card);color:var(--tx);box-shadow:0 10px 40px #0003;text-align:start}
@@ -928,7 +932,28 @@ function govSummaryFor(number){
 {
  const button=document.getElementById('gov-summary-open'),modal=document.getElementById('gov-summary');
  const content=modal.querySelector('.gov-summary-body'), title=document.getElementById('gov-summary-title');
+ const cueKey='govs-timeline-term-summary-cue-v1';
+ const motion=window.matchMedia('(prefers-reduced-motion: no-preference)');
+ let cueObserver;
+ function claimCue(){
+  try{
+   if(localStorage.getItem(cueKey))return false;
+   localStorage.setItem(cueKey,'1');return true;
+  }catch{return false;}
+ }
+ if('IntersectionObserver' in window){
+  cueObserver=new IntersectionObserver(entries=>{
+   if(!entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=0.9))return;
+   cueObserver.disconnect();
+   if(claimCue()&&motion.matches&&!modal.open)button.classList.add('term-summary-cue');
+  },{threshold:0.9});
+  cueObserver.observe(button);
+ }
+ button.addEventListener('animationend',event=>{
+  if(event.animationName==='term-summary-cue')button.classList.remove('term-summary-cue');
+ });
  button.addEventListener('click',()=>{
+  cueObserver?.disconnect();claimCue();button.classList.remove('term-summary-cue');
   const entry=document.getElementById('gov-summary-'+button.dataset.gov);
   if(!entry||modal.open)return;
   title.textContent=entry.dataset.title;
