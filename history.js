@@ -7,7 +7,7 @@ const lang=document.documentElement.lang, en=lang==='en';
 const charts=new Set(['deaths']);
 let inflationFocus=true;
 const chartLabels=en?{deaths:'Deaths',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation'}:{deaths:'הרוגים',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה'};
-const listWrap=eventList.closest('details'),listScroll=eventList.closest('.hist-list-scroll'),listEmpty=root.querySelector('.hist-list-empty');
+const eventExpandSlot=root.querySelector('.hist-events-expand-slot'),listWrap=eventList.closest('details'),listScroll=eventList.closest('.hist-list-scroll'),listEmpty=root.querySelector('.hist-list-empty');
 const catColors=['var(--hist-state)','var(--hist-agreement)','var(--hist-soc)','var(--hist-pol)','var(--hist-disaster)','var(--hist-war)'];
 const setTip=(title,meta,body,url,extra)=>{tip.replaceChildren();tip.hidden=!title;for(const [tag,text] of [['b',title],['small',meta],['p',body]]){if(text){const n=document.createElement(tag);n.textContent=text;tip.append(n)}}for(const [link,label] of [[url,'למקור'],[extra,'למקור משלים']]){if(!link)continue;const a=document.createElement('a');a.href=link;a.textContent=label;a.target='_blank';a.rel='noopener';tip.append(a)}};
 const events=data.events.map((e,i)=>({...e,i}));
@@ -63,10 +63,10 @@ let activeCats=new Set(data.cats.keys());
 root.querySelector('.hist-legend').innerHTML=data.cats.map((c,i)=>`<button type="button" class="hist-cat-toggle on" data-cat="${i}" aria-pressed="true">${marker(i)}${safe(c)}</button>`).join('');
 root.querySelector('.hist-legend').addEventListener('click',e=>{const b=e.target.closest('.hist-cat-toggle');if(!b)return;const c=+b.dataset.cat;if(activeCats.has(c))activeCats.delete(c);else activeCats.add(c);b.classList.toggle('on',activeCats.has(c));b.setAttribute('aria-pressed',String(activeCats.has(c)));trackGovTimeline('gov_timeline_filter',{filter_kind:'event_category',filter_value:['state','agreement','society','politics','disaster','war'][c],filter_state:activeCats.has(c)?'on':'off'});if(events[openEvent]?.c===c&&!activeCats.has(c)){setEventExpanded(null);setTip(null);}draw();});
 const ruler=document.createElement('canvas').getContext('2d');
-function eventLabels(events,x,left,right){
+function eventLabels(events,x,left,right,laneOf){
  const labels=new Map(),font=getComputedStyle(host);ruler.font=`10px ${font.fontFamily}`;
- for(const cat of data.cats.keys()){
-  const lane=events.filter(e=>e.c===cat).map(e=>({...e,X:x(day(e.d))})).sort((a,b)=>a.X-b.X||a.i-b.i);
+ for(const laneIndex of new Set(events.map(laneOf))){
+  const lane=events.filter(e=>laneOf(e)===laneIndex).map(e=>({...e,X:x(day(e.d))})).sort((a,b)=>a.X-b.X||a.i-b.i);
   const used=lane.map(e=>[e.X-8,e.X+8]);
   const candidates=lane.filter(e=>!e.direct).flatMap(e=>[...new Set([e.s,e.t].filter(Boolean))].flatMap(text=>{
    const w=Math.ceil(ruler.measureText(text).width)+5;
@@ -129,20 +129,31 @@ function syncPeriod(){
  const [count,partial]=D.headerStats[g.n].civilian;
  termCivilian.dataset.coverage=count===null?'none':partial?'partial':'observed';
 }
+const enlargedCharts=new Set();
+const chartTall=(k,normal,tall)=>enlargedCharts.has(k)?tall:normal;
+const resizeChartButton=(k,title)=>{
+ const bigger=enlargedCharts.has(k), action=bigger?(en?'Reduce chart':'הקטנה'):(en?'Enlarge chart':'הגדלה');
+ const arrow=bigger?'M1.75 1.75 5.8 5.8M2.6 5.8H5.8V2.6':'M5.8 5.8 1.75 1.75M4.95 1.75H1.75V4.95';
+ return `<button type="button" class="hist-enlarge" data-chart-enlarge="${k}" aria-pressed="${bigger}" aria-label="${safe(action+' · '+title)}" title="${safe(action)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${[0,90,180,270].map(deg=>`<path transform="rotate(${deg} 8 8)" d="${arrow}"/>`).join('')}</svg></button>`;
+};
 function draw(){
  const shared=sharedPortrait.matches;const visibleWidth=sharedTimeline.clientWidth;
  sharedTimeline.style.setProperty('--shared-visible',`${visibleWidth}px`);
  if(histContent.hidden){syncPeriod();return;}
  const W=historyChartUnits(),compact=shared||W<550,L=LM,R=W-LM-WW;
  const x=t=>+(L+(t-start)/(end-start)*(W-L-R)).toFixed(3), lanes=data.cats.map((_,i)=>i);
- const laneY=Object.fromEntries(lanes.map((c,i)=>[c,12+i*(compact?17:19)]));
- const divider=laneY[lanes.at(-1)]+(activeCats.has(5)?31:12), top=8, bottom=top+(compact?74:88), H=bottom+18, max=3000, y=v=>+(bottom-v*(bottom-top)/max).toFixed(2);
+ const split=enlargedCharts.has('events'), lanePitch=compact?19:21, groupGap=compact?4:6;
+ const laneOfId=new Map();
+ if(split)for(const c of lanes){let next=0;const items=events.filter(e=>e.c===c).sort((a,b)=>a.d.localeCompare(b.d)||a.i-b.i);for(const e of items){const row=e.direct?1:next;laneOfId.set(e.i,c*2+row);next=1-row;}}
+ const laneOf=e=>split?laneOfId.get(e.i):e.c;
+ const laneYs=lanes.flatMap(c=>split?[12+c*(2*lanePitch+groupGap),12+c*(2*lanePitch+groupGap)+lanePitch]:[12+c*(compact?17:19)]);
+ const divider=laneYs.at(-1)+(activeCats.has(5)?31:12), top=8, bottom=top+chartTall('deaths',compact?74:88,compact?156:190), H=bottom+18, max=3000, y=v=>+(bottom-v*(bottom-top)/max).toFixed(2);
  const shownEvents=events.filter(e=>activeCats.has(e.c));
- const labels=eventLabels(shownEvents,x,L,W-R);
+ const labels=eventLabels(shownEvents,x,L,W-R,laneOf);
  const touchW=16/(host.querySelector('.hist-svg')?.getBoundingClientRect().width/W||1.2);
- const hitBounds=new Map();for(const c of lanes){const list=shownEvents.filter(e=>e.c===c).sort((a,b)=>a.d.localeCompare(b.d));list.forEach((e,i)=>{const X=x(day(e.d)),prev=list[i-1],next=list[i+1],left=prev?Math.max(X-touchW,(x(day(prev.d))+X)/2+.12):X-touchW,right=next?Math.min(X+touchW,(X+x(day(next.d)))/2-.12):X+touchW;hitBounds.set(e.i,[left,Math.max(0,right-left)]);});}
- const rules=D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="3" y2="${divider}"/>`).join('')+Object.values(laneY).map(v=>`<line class="hist-guide" x1="${L}" x2="${W-R}" y1="${v}" y2="${v}"/>`).join('')+`<line class="hist-rule" x1="${L}" x2="${W-R}" y1="${divider}" y2="${divider}"/>`;
- const marks=shownEvents.map(e=>{const X=x(day(e.d)),Y=laneY[e.c],r=compact?3.4:4.7,label=labels.get(e.i),directX=Math.min(W-R-ruler.measureText(e.direct||'').width/2-7,X);return `<g class="hist-mark" style="--hist-event-color:${catColors[e.c]}" role="button" tabindex="0" data-event="${e.i}" aria-expanded="${e.i===openEvent}" data-chart-tip="${safe(e.t)} · ${date(e.d)}" aria-label="${safe(e.t)}: ${date(e.d)}"><circle cx="${X}" cy="${Y}" r="7" fill="transparent"/><rect class="event-hit" x="${hitBounds.get(e.i)[0]}" y="${Y-8.4}" width="${hitBounds.get(e.i)[1]}" height="16.8" fill="transparent" aria-hidden="true"/><path class="hist-diamond" d="M${X} ${Y-r}l${r} ${r}l-${r} ${r}l-${r} -${r}Z" fill="var(--hist-event-color)" pointer-events="none"/>${e.direct?`<path class="hist-direct-leader" d="M${X} ${Y+6} V${Y+10} L${directX} ${Y+13}" fill="none"/><text class="hist-event-label hist-direct-label" text-anchor="middle" x="${directX}" y="${Y+24}">${safe(e.direct)}</text>`:label?`<text class="hist-event-label" text-anchor="middle" x="${label.x}" y="${Y+3.4}">${safe(label.text)}</text>`:''}</g>`}).join('');
+ const hitBounds=new Map();for(const ln of new Set(shownEvents.map(laneOf))){const list=shownEvents.filter(e=>laneOf(e)===ln).sort((a,b)=>a.d.localeCompare(b.d)||a.i-b.i);list.forEach((e,i)=>{const X=x(day(e.d)),prev=list[i-1],next=list[i+1],left=prev?Math.max(X-touchW,(x(day(prev.d))+X)/2+.12):X-touchW,right=next?Math.min(X+touchW,(X+x(day(next.d)))/2-.12):X+touchW;hitBounds.set(e.i,[left,Math.max(0,right-left)]);});}
+ const rules=D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="3" y2="${divider}"/>`).join('')+laneYs.map(v=>`<line class="hist-guide" x1="${L}" x2="${W-R}" y1="${v}" y2="${v}"/>`).join('')+`<line class="hist-rule" x1="${L}" x2="${W-R}" y1="${divider}" y2="${divider}"/>`;
+ const marks=shownEvents.map(e=>{const X=x(day(e.d)),Y=laneYs[laneOf(e)],r=compact?3.4:4.7,label=labels.get(e.i),directX=Math.min(W-R-ruler.measureText(e.direct||'').width/2-7,X);return `<g class="hist-mark" style="--hist-event-color:${catColors[e.c]}" role="button" tabindex="0" data-event="${e.i}" aria-expanded="${e.i===openEvent}" data-chart-tip="${safe(e.t)} · ${date(e.d)}" aria-label="${safe(e.t)}: ${date(e.d)}"><circle cx="${X}" cy="${Y}" r="7" fill="transparent"/><rect class="event-hit" x="${hitBounds.get(e.i)[0]}" y="${Y-8.4}" width="${hitBounds.get(e.i)[1]}" height="16.8" fill="transparent" aria-hidden="true"/><path class="hist-diamond" d="M${X} ${Y-r}l${r} ${r}l-${r} ${r}l-${r} -${r}Z" fill="var(--hist-event-color)" pointer-events="none"/>${e.direct?`<path class="hist-direct-leader" d="M${X} ${Y+6} V${Y+10} L${directX} ${Y+13}" fill="none"/><text class="hist-event-label hist-direct-label" text-anchor="middle" x="${directX}" y="${Y+24}">${safe(e.direct)}</text>`:label?`<text class="hist-event-label" text-anchor="middle" x="${label.x}" y="${Y+3.4}">${safe(label.text)}</text>`:''}</g>`}).join('');
  const deathGuides=D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="${top}" y2="${bottom}"/>`).join('');
  const tickValues=compact?[0,1000,2000,3000]:[0,500,1000,1500,2000,2500,3000];
  const yTicks=tickValues.map(v=>`<line class="hist-rule${v===0?' zero':''}" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-4}" y="${y(v)+3}" text-anchor="end">${format.format(v)}</text>`).join('');
@@ -156,11 +167,14 @@ function draw(){
   const txt=`${a}: ${format.format(c)} חללי פעולות איבה אזרחיים, ${format.format(m)} חללי מערכות ישראל${a>=2025?' · כיסוי חלקי במאגר חללי מערכות ישראל':''}`;
   return `<g class="hist-year-stack" data-stack-year="${a}"><rect class="hist-bar" data-series="civilian" data-value="${c}" x="${left}" y="${y(c)}" width="${width}" height="${bottom-y(c)}" fill="var(--hist-burgundy)"/><rect class="hist-bar hist-memorial-bar${partial?' hist-partial':''}" data-series="memorial" data-value="${m}" ${partial?'data-coverage="partial"':''} x="${left}" y="${y(c+m)}" width="${width}" height="${y(c)-y(c+m)}" fill="var(--hist-memorial)"/><rect class="hist-year-hit" data-point="${i}" data-chart-tip="${safe(txt)}" data-deaths-year="${a}" data-civilian="${c}" data-memorial="${m}" x="${lo}" y="${top}" width="${span}" height="${bottom-top}" fill="transparent" tabindex="0" role="button" aria-label="${txt}"><title>${txt}</title></rect></g>`;
  }).join('');
- const deathsHeading=`<div class="hist-votes-legend hist-deaths-heading" dir="rtl"><b class="hist-casualty-title">חללי מערכות ישראל ואזרחים שנרצחו בפעולות איבה</b><span class="hist-deaths-key"><span><i style="--swatch:var(--hist-memorial)"></i>חללי מערכות ישראל</span><span><i style="--swatch:var(--hist-burgundy)"></i>אזרחים</span><span>* <bdi>1948–1949</bdi> לא מוצגות</span></span></div>`;
+ const deathsHeading=`<div class="hist-votes-legend hist-deaths-heading" dir="rtl"><b class="hist-casualty-title">חללי מערכות ישראל ואזרחים שנרצחו בפעולות איבה</b><span class="hist-deaths-key"><span><i style="--swatch:var(--hist-memorial)"></i>חללי מערכות ישראל</span><span><i style="--swatch:var(--hist-burgundy)"></i>אזרחים</span><span>* <bdi>1948–1949</bdi> לא מוצגות</span></span>${resizeChartButton('deaths',chartLabels.deaths)}</div>`;
  const mkSvg=(extra,height,label,inside)=>`<svg class="hist-svg ${extra}" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" aria-label="${safe(label)}">${inside}</svg>`;
  const eventSvg=mkSvg('hist-events-svg',divider+2,en?'Key events by date':'אירועים מרכזיים לפי תאריך',`<rect class="hist-selected-period" aria-hidden="true"/>${rules}${marks}<g class="hist-event-highlight" aria-hidden="true" visibility="hidden"><line/><circle r="8.5"/><path/></g>`);
  const annual=mkSvg('hist-deaths-svg',H,en?'Deaths by year':'חללי מערכות ישראל ואזרחים שנרצחו בפעולות איבה לפי שנה',`<rect class="hist-selected-period" aria-hidden="true"/>${deathGuides}${yTicks}<g id="hist-casualty" aria-label="חללי מערכות ישראל ואזרחים שנרצחו בפעולות איבה לפי שנה">${display}${peaks}</g>${xTicks}`);
- const was=host.scrollLeft; host.querySelector('.hist-events-svg')?.remove(); host.prepend(document.createRange().createContextualFragment(eventSvg));
+ const was=host.scrollLeft; host.querySelector('.hist-events-svg')?.remove();
+ const eventTitle=en?'Key events':'אירועים מרכזיים';
+ eventExpandSlot.innerHTML=resizeChartButton('events',eventTitle);
+ host.prepend(document.createRange().createContextualFragment(eventSvg));
  const control=host.querySelector('.hist-chart-controls');
  let after=host.querySelector('.hist-chart-rows');if(!after){after=document.createElement('div');after.className='hist-chart-rows';host.append(after);}
  after.innerHTML=(charts.has('deaths')?deathsHeading+annual:'')+(charts.has('vote')?lowerVoteChart(mkSvg,x,years,L,W-R,compact):'')+Object.keys(econConfig).filter(k=>charts.has(k)).map(k=>lowerEconomicChart(k,mkSvg,x,years,L,W-R,compact)).join('');
@@ -174,20 +188,41 @@ function econLabels(k){return k==='defense'?(en?['Civilian','Defense']:['אזר�
 const isPartialUS=(k,y,j)=>k==='inflation'&&y===2025&&j===1;
 function econSources(k,y){const v=data.econSources;return k==='defense'?(y>=2014?[v.cbs5]:[v.cbs1,y>=2006?v.cbs2:data.econOld]):k==='growth'?(y<=1960?[v.madd]:[v.gdp]):y<1960?[y===1952?v.boi55:v.boicpi,v.fred]:[v.cpi,y===2025?v.bls:null];}
 function econBody(k,row){const yr=row[0];return econLabels(k).map((label,j)=>`${label}: ${Number.isFinite(row[j+1])?format.format(row[j+1]*100)+'%':en?'No data':'אין מידע'}${isPartialUS(k,yr,j)?(en?' (11 months)':' (11 חודשים)'):''}`).join(' · ');}
+function chartValueLabels(series,left,right,bottom){
+ const occupied=[],chosen=[];ruler.font=`700 9px ${getComputedStyle(host).fontFamily}`;
+ series.forEach(({name,color,points})=>{
+  if(!points.length)return;
+  const select=new Map(),add=(point,role)=>{if(!select.has(point))select.set(point,[]);select.get(point).push(role);};
+  const low=points.reduce((a,b)=>b.v<a.v?b:a),high=points.reduce((a,b)=>b.v>a.v?b:a);
+  add(points[0],'first');add(points.at(-1),'last');add(low,'min');add(high,'max');
+  for(const [point,roles] of select){chosen.push({...point,roles,name,color});}
+ });
+ return chosen.sort((a,b)=>a.x-b.x||a.y-b.y).map(p=>{
+  const w=Math.ceil(ruler.measureText(p.text).width)+4,clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),items=[];
+  for(const dy of [-10,13,-23,25,-35,37,-48,49,0])for(const dx of [0,19,-19,35,-35,54,-54,75,-75,98,-98]){
+   const x=clamp(p.x+dx,left+w/2,right-w/2),y=clamp(p.y+dy,11,bottom-1),r=[x-w/2,y-9,x+w/2,y+3];
+   const collisions=occupied.filter(o=>o[0]<r[2]+3&&o[2]>r[0]-3&&o[1]<r[3]+2&&o[3]>r[1]-2).length;
+   items.push({x,y,r,score:collisions*10000+Math.abs(x-p.x)+Math.abs(y-p.y)*1.25+(dy===0?24:0)});
+  }
+  const a=items.sort((a,b)=>a.score-b.score)[0];occupied.push(a.r);
+  return `<g class="hist-value-annotation" data-value-series="${safe(p.name)}" data-value-date="${p.date}" data-value-roles="${p.roles.join(' ')}" style="--tone:${p.color}" aria-hidden="true"><line x1="${p.x}" y1="${p.y}" x2="${a.x}" y2="${a.y-3}" stroke="var(--tone)" stroke-width=".75" opacity=".75"/><circle cx="${p.x}" cy="${p.y}" r="2" fill="var(--card)" stroke="var(--tone)"/><text class="hist-value-label" x="${a.x}" y="${a.y}" text-anchor="middle">${safe(p.text)}</text></g>`;
+ }).join('');
+}
 function lowerEconomicChart(k,mkSvg,x,years,left,right,compact){
  const baseConfig=econConfig[k],focus=k==='inflation'&&inflationFocus;
  const c=focus?{...baseConfig,range:[-2,20],ticks:[0,5,10,15,20]}:baseConfig;
  const rows=focus?c.rows.filter(row=>row[0]>=1990):c.rows;
- const colors=[c.color,'var(--hist-neutral)'],labels=econLabels(k),top=10,bottom=compact?86:102,H=bottom+19,y=r=>+(bottom-(100*r-c.range[0])/(c.range[1]-c.range[0])*(bottom-top)).toFixed(2),px=t=>x(yr(t));
+ const colors=[c.color,'var(--hist-neutral)'],labels=econLabels(k),top=10,bottom=chartTall(k,compact?86:102,compact?175:210),H=bottom+19,y=r=>+(bottom-(100*r-c.range[0])/(c.range[1]-c.range[0])*(bottom-top)).toFixed(2),px=t=>x(yr(t));
  let svg='<rect class="hist-selected-period" aria-hidden="true"/>'+D.g.map(g=>`<line class="hist-guide" x1="${x(day(g.s))}" x2="${x(day(g.s))}" y1="${top}" y2="${bottom}"/>`).join('');
  svg+=c.ticks.map(v=>`<line class="hist-rule${v===0?' zero':''}" x1="${left}" x2="${right}" y1="${y(v/100)}" y2="${y(v/100)}"/><text x="${left-4}" y="${y(v/100)+3}" text-anchor="end">${v}%</text>`).join('');
  if(k==='inflation'){const prev=c.rows.find(r=>r[0]===2024),last=c.rows.find(r=>r[0]===2025);svg+=`<line x1="${px(2024)}" x2="${px(2025)}" y1="${y(prev[2])}" y2="${y(last[2])}" stroke="${colors[1]}" stroke-dasharray="1 3"/><circle cx="${px(2025)}" cy="${y(last[2])}" r="3.6" fill="var(--card)" stroke="${colors[1]}"/>`;}
  if(focus){const edge=x(day('1990-01-01'));svg+=`<rect x="${left}" y="${top}" width="${Math.max(0,edge-left)}" height="${bottom-top}" fill="var(--chart-text)" opacity=".05"/><line class="hist-rule" x1="${edge}" x2="${edge}" y1="${top}" y2="${bottom}"/><text class="hist-inflation-window" x="${(left+edge)/2}" y="${(top+bottom)/2}" text-anchor="middle">${en?'1952–1989 not shown in this view':'1952–1989 לא מוצגות במבט זה'}</text>`;}
  for(let j=0;j<2;j++)for(const [keep,dash] of (k==='growth'?[[t=>t<1961,'2 3'],[t=>t>=1961,j?'4 4':'']]:[[()=>true,j?'4 4':'']])){let last=null,d='';for(const row of rows){const t=row[0],v=row[j+1];if(!keep(t)||!Number.isFinite(v)||isPartialUS(k,t,j)){last=null;continue;}d+=`${last!==null&&t===last+1?'L':'M'}${px(t)} ${y(v)} `;last=t;}svg+=`<path class="vote-line" d="${d}" stroke="${colors[j]}"${dash?` stroke-dasharray="${dash}"`:''}/>`;}
  for(const [i,row] of c.rows.entries()){if(focus&&row[0]<1990)continue;if(row.slice(1).every(v=>!Number.isFinite(v)))continue;const year=row[0],tip=`${year} · ${econBody(k,row)}`,lo=x(day(`${year}-01-01`)),hi=x(day(`${year+1}-01-01`));svg+=`<rect class="econ-year-hit" data-econ-key="${k}" data-econ-index="${i}" data-chart-tip="${safe(tip)}" tabindex="0" role="button" aria-label="${safe(tip)}" x="${lo}" y="${top}" width="${hi-lo}" height="${bottom-top}" fill="transparent"/>`;}
+ svg+=chartValueLabels(labels.map((name,j)=>({name,color:colors[j],points:rows.filter(row=>Number.isFinite(row[j+1])).map(row=>({date:row[0],v:row[j+1],x:px(row[0]),y:y(row[j+1]),text:format.format(row[j+1]*100)+'%'+(isPartialUS(k,row[0],j)?'*':'')}))})),left,right,bottom);
  svg+=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join('');
  const focusControl=k==='inflation'?`<button type="button" data-inflation-focus>${focus?(en?'Show full history':'הצגת כל השנים'):(en?'Zoom: <bdi>1990–2025</bdi>':'זום: <bdi>1990–2025</bdi>')}</button>${focus?`<span class="inflation-scope">${en?'Linear scale: −2% to 20% · pre-1990 values hidden':'סולם ליניארי: ‎−2% עד 20% · ערכים מלפני 1990 מוסתרים'}</span>`:''}`:'';
- const topHtml=`<div class="hist-votes-legend hist-econ-legend${k==='inflation'?' hist-inflation-tools':''}" dir="${en?'ltr':'rtl'}"><b>${c.title}</b><span>${c.sub.replace(/\d{4}–\d{4}/g,m=>`<bdi>${m}</bdi>`)}</span>${labels.map((t,j)=>`<span><i style="--swatch:${colors[j]}"></i>${t}</span>`).join('')}${focusControl}</div>`;
+ const topHtml=`<div class="hist-votes-legend hist-econ-legend${k==='inflation'?' hist-inflation-tools':''}" dir="${en?'ltr':'rtl'}"><b>${c.title}</b><span>${c.sub.replace(/\d{4}–\d{4}/g,m=>`<bdi>${m}</bdi>`)}</span>${labels.map((t,j)=>`<span><i style="--swatch:${colors[j]}"></i>${t}</span>`).join('')}${focusControl}${resizeChartButton(k,c.title)}</div>`;
  return topHtml+mkSvg(`hist-econ-svg hist-${k}-svg`,H,c.title+(focus?' · 1990–2025':''),svg)+`<p class="hist-econ-caption" dir="${en?'ltr':'rtl'}">${c.cap}</p>`;
 }
 
@@ -196,18 +231,28 @@ function initChartControls(){
  for(const k of ['vote','defense','inflation','growth','deaths']){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.textContent=chartLabels[k];button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
 }
 function lowerVoteChart(mkSvg,x,years,left,right,compact){
- const top=10,bottom=compact?86:101,H=bottom+19,y=n=>+(bottom-n/voteDen*(bottom-top)).toFixed(2),values=[0,50,100];
+ const top=10,bottom=chartTall('vote',compact?86:101,compact?175:210),H=bottom+19,y=n=>+(bottom-n/voteDen*(bottom-top)).toFixed(2),values=[0,50,100];
  const axes=values.map(v=>`<line class="vote-guide" x1="${left}" x2="${right}" y1="${y(v*1.2)}" y2="${y(v*1.2)}"/><text x="${left-4}" y="${y(v*1.2)+3}" text-anchor="end">${v}%</text>`).join('');
  const marks=[], guides=[];
  const lines=Object.entries(voteMode).map(([key,[label,color]],k)=>{let previous=false;const d=voteRows.map((row,i)=>{const n=row[k];if(n==null){previous=false;return '';}const X=x(day(row[3])),Y=y(n),seg=`${previous?'L':'M'}${X} ${Y}`;previous=true;
  if(k===0)guides.push(`<line class="lower-vote-current" data-vote-gov="${D.g[i].n}" x1="${X}" x2="${X}" y1="${top}" y2="${bottom}"/>`);
  const tip=`${en?'Government':'ממשלה'} ${D.g[i].n} · ${label}: ${n} / ${voteDen} (${votePct(n)})`;
  marks.push(`<g class="lower-vote-point" role="button" tabindex="0" data-vote-index="${i}" data-chart-tip="${safe(tip)}" aria-label="${safe(tip)}"><circle cx="${X}" cy="${Y}" r="7" fill="transparent"/><circle cx="${X}" cy="${Y}" r="${k===0?3.7:3}" fill="${color}" pointer-events="none"/></g>`);return seg;}).join(' ');return `<path class="vote-line vote-${key}" data-series="${key}" d="${d}" stroke="${color}"/>`;}).join('');
+ const valueMarks=chartValueLabels(Object.values(voteMode).map(([name,color],k)=>({name,color,points:voteRows.filter(row=>Number.isFinite(row[k])).map(row=>({date:row[3],v:row[k],x:x(day(row[3])),y:y(row[k]),text:votePct(row[k])}))})),left,right,bottom);
  const ticks=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join(''), legend=Object.values(voteMode).map(([text,color])=>`<span><i style="--swatch:${color}"></i>${safe(text)}</span>`).join('');
  const caption=en?'Share of all 120 seats. Gaps in abstentions mean the count is unverified.':'אחוז מתוך 120 מושבי הכנסת. הפסקה בקו הנמנעים מציינת שנתון ההימנעות לא אומת.';
- return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span></div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`<style>.lower-vote-current{display:none}.lower-vote-current.vote-selected{display:block;stroke:var(--hist-period-ink);stroke-width:1;stroke-dasharray:2 1;vector-effect:non-scaling-stroke}</style>${axes}${guides.join('')}${lines}${marks.join('')}${ticks}`);
+ return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span>${resizeChartButton('vote',chartLabels.vote)}</div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`<style>.lower-vote-current{display:none}.lower-vote-current.vote-selected{display:block;stroke:var(--hist-period-ink);stroke-width:1;stroke-dasharray:2 1;vector-effect:non-scaling-stroke}</style>${axes}${guides.join('')}${lines}${marks.join('')}${valueMarks}${ticks}`);
 }
 function lowerChartClick(e){
+ const enlarge=e.target.closest('[data-chart-enlarge]');
+ if(enlarge){
+  const k=enlarge.dataset.chartEnlarge,oldTop=enlarge.getBoundingClientRect().top;
+  if(enlargedCharts.has(k))enlargedCharts.delete(k);else enlargedCharts.add(k);
+  clearChartHover();draw();
+  const next=root.querySelector(`[data-chart-enlarge="${k}"]`);
+  if(next){next.focus({preventScroll:true});const delta=next.getBoundingClientRect().top-oldTop;if(Math.abs(delta)>1)window.scrollBy(0,delta);}
+  return;
+ }
  const focusButton=e.target.closest('[data-inflation-focus]');if(focusButton){inflationFocus=!inflationFocus;trackGovTimeline('gov_inflation_zoom',{zoom_view:inflationFocus?'1990_2025':'full_history'});if(tip.dataset.kind==='inflation')setTip(null);clearChartHover();draw();host.querySelector('[data-inflation-focus]')?.focus({preventScroll:true});return;}
  const toggle=e.target.closest('[data-lower-chart]');if(toggle){const k=toggle.dataset.lowerChart;if(charts.has(k))charts.delete(k);else charts.add(k);trackGovTimeline('gov_timeline_filter',{filter_kind:'lower_chart',filter_value:k,filter_state:charts.has(k)?'on':'off'});if(k===tip.dataset.kind&&!charts.has(k))setTip(null);draw();return;}
  const econ=e.target.closest('[data-econ-key]');if(econ){const k=econ.dataset.econKey,row=econConfig[k].rows[+econ.dataset.econIndex];setEventExpanded(null);clearChartHover();tip.dataset.kind=k;setTip(econConfig[k].title,String(row[0]),econBody(k,row),...econSources(k,row[0]));tip.scrollIntoView({block:'nearest'});return;}
