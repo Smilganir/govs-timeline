@@ -234,35 +234,53 @@ function initChartControls(){
  const short=en?{vote:'Votes',defense:'Spend',inflation:'Inflation',growth:'Growth',homicide:'Murder',deaths:'Deaths'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה',homicide:'רצח',deaths:'הרוגים'};
  for(const k of chartOrder){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.innerHTML=`<span class="chart-full" aria-hidden="true">${safe(chartLabels[k])}</span><span class="chart-short" aria-hidden="true">${safe(short[k])}</span>`;button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
 }
+function voteOpinion(row){
+ const count=row[0]+row[1],yes=Math.round(row[0]*1000/count);
+ return {count,pct:[votePct(yes,1000),votePct(1000-yes,1000)]};
+}
+function voteOpinionDetails(row){
+ const {count,pct}=voteOpinion(row);
+ return [0,1].map(k=>`${Object.values(voteMode)[k][0]}: ${pct[k]} (${row[k]} ${en?'of':'מתוך'} ${count})`).concat(`${voteMode.abstain[0]}: ${row[2]==null?(en?'Unverified':'לא אומת'):row[2]}`,en?'Percentages exclude abstentions and absences.':'האחוזים אינם כוללים נמנעים או נעדרים.').join(' · ');
+}
+// Keep the chronological axis. Space only close stacks enough to fit and link them to their actual dates.
+function voteStackCenters(at,left,right,width){
+ const gap=width+2,lo=left+width/2,hi=right-width/2-gap*(at.length-1),groups=[];
+ at.forEach((v,i)=>{
+  groups.push({start:i,end:i,sum:v-gap*i,size:1});
+  while(groups.length>1){const b=groups.at(-1),a=groups.at(-2);if(a.sum/a.size<=b.sum/b.size)break;
+   groups.pop();a.end=b.end;a.sum+=b.sum;a.size+=b.size;
+  }
+ });
+ const centers=[];
+ for(const g of groups){const v=Math.max(lo,Math.min(hi,g.sum/g.size));for(let i=g.start;i<=g.end;i++)centers[i]=v+gap*i;}
+ return centers;
+}
 function lowerVoteChart(mkSvg,x,years,left,right,compact){
- const top=10,bottom=chartTall('vote',compact?108:118,compact?177:210),H=bottom+19,y=n=>+(bottom-n/voteDen*(bottom-top)).toFixed(2);
- const axes=[0,50,100].map(v=>`<line class="vote-guide" x1="${left}" x2="${right}" y1="${y(v*voteDen/100)}" y2="${y(v*voteDen/100)}"/><text x="${left-4}" y="${y(v*voteDen/100)+3}" text-anchor="end">${v}%</text>`).join('');
- const palette={yes:'#456956',no:'#90515a',abstain:'#687078'};
- const series=Object.keys(voteMode),positions=voteRows.map(row=>x(day(row[3]))),fontSize=8.5;
+ const top=10,bottom=chartTall('vote',compact?108:118,compact?177:210),H=bottom+24,y=n=>+(bottom-n*(bottom-top)).toFixed(3);
+ const axes=[0,50,100].map(v=>`${v===50?'':`<line class="vote-guide" x1="${left}" x2="${right}" y1="${y(v/100)}" y2="${y(v/100)}"/>`}<text x="${left-4}" y="${y(v/100)+3}" text-anchor="end">${v}%</text>`).join('');
+ const palette={yes:'#a8c8a7',no:'#90515a'}, series=['yes','no'];
+ const at=voteRows.map(row=>x(day(row[3]))),width=Math.min(24,(right-left-2*(at.length-1))/at.length),centers=voteStackCenters(at,left,right,width),fontSize=8.5;
  ruler.font=`700 ${fontSize}px ${getComputedStyle(host).fontFamily}`;
  const marks=voteRows.map((row,i)=>{
-  const at=positions[i],prev=positions[i-1],next=positions[i+1];
-  const width=Math.min(31,.87*Math.min(prev===undefined?Infinity:at-prev,next===undefined?Infinity:next-at));
-  const X=Math.max(left+width/2,Math.min(right-width/2,at));
-  const lo=Math.max(left,X-18,prev===undefined?left:(prev+at)/2+.12),hi=Math.min(right,X+18,next===undefined?right:(X+next)/2-.12);
-  let total=0;
+  const X=centers[i],p=centers[i-1],n=centers[i+1],lo=Math.max(left,X-17,p===undefined?left:(p+X)/2+.1),hi=Math.min(right,X+17,n===undefined?right:(X+n)/2-.1);
+  const {count,pct}=voteOpinion(row),split=y(row[0]/count);
   const segments=series.map((key,k)=>{
-   const n=row[k], before=total;
-   if(n==null){return `<line class="vote-bar-unknown" data-vote-unknown="${key}" x1="${X-width/2}" x2="${X+width/2}" y1="${y(total)-1}" y2="${y(total)-1}"/>`;}
-   total+=n;if(!n)return '';
-   const Y=y(total),height=y(before)-Y, center=Y+height/2, label=votePct(n), size=ruler.measureText(label).width;
-   const angle=width>=size+1.4&&height>=fontSize+1?0:width>=fontSize+.6&&height>=size+1.4?-90:null;
-   const text=key!=='abstain'&&angle!==null?`<text class="vote-bar-percent" x="${X}" y="${center}" ${angle?`transform="rotate(${angle} ${X} ${center})"`:''} aria-hidden="true">${safe(label)}</text>`:'';
-   return `<rect class="vote-bar-segment" data-vote-series="${key}" data-vote-count="${n}" x="${X-width/2}" width="${width}" y="${Y}" height="${height}" fill="${palette[key]}"/>${text}`;
+   const Y=k?top:split,height=k?split-top:bottom-split,center=Y+height/2,label=pct[k],size=ruler.measureText(label).width;
+   const doHorizontal=height>=fontSize+1&&width>=size*.82+1.4;
+   const angle=doHorizontal?0:width>=fontSize+.6&&height>=size+1.4?-90:null;
+   const squeeze=doHorizontal&&size+1.4>width?`textLength="${width-1.8}" lengthAdjust="spacingAndGlyphs"`: '';
+   if(height<=0)return '';
+   const text=angle!==null?`<text class="vote-bar-percent vote-bar-${key}" x="${X}" y="${center}" ${angle?`transform="rotate(${angle} ${X} ${center})"`:''} ${squeeze} aria-hidden="true">${safe(label)}</text>`:'';
+   return `<rect class="vote-bar-segment" data-vote-series="${key}" data-vote-count="${row[k]}" x="${X-width/2}" width="${width}" y="${Y}" height="${height}" fill="${palette[key]}"/>${text}`;
   }).join('');
-  const details=series.map((key,k)=>`${voteMode[key][0]}: ${row[k]==null?(en?'Unverified':'לא אומת'):votePct(row[k])}`).join(' · ');
-  const description=`${en?'Government':'ממשלה'} ${D.g[i].n} · ${details}`;
-  return `<g class="lower-vote-bar" role="button" tabindex="0" aria-label="${safe(description)}" data-vote-index="${i}" data-vote-gov="${D.g[i].n}" data-chart-tip="${safe(description)}">${segments}<rect class="vote-bar-outline" x="${X-width/2-1.2}" y="${y(total)-2}" width="${width+2.4}" height="${bottom-y(total)+3}" fill="none"/><rect class="vote-bar-hit" x="${lo}" y="${top}" width="${hi-lo}" height="${bottom-top+2}" fill="transparent" aria-hidden="true"/></g>`;
+  const description=`${en?'Government':'ממשלה'} ${D.g[i].n} · ${date(row[3])} · ${voteOpinionDetails(row)}`;
+  const leader=Math.abs(X-at[i])>.25?`<path class="vote-date-leader" data-vote-date-x="${at[i]}" d="M${X} ${bottom+.3}L${at[i]} ${bottom+7}v2"/>`:'';
+  return `<g class="lower-vote-bar" role="button" tabindex="0" aria-label="${safe(description)}" data-vote-date="${row[3]}" data-vote-denominator="${count}" data-vote-index="${i}" data-vote-gov="${D.g[i].n}" data-chart-tip="${safe(description)}">${leader}${segments}<rect class="vote-bar-outline" x="${X-width/2-.7}" y="${top-1}" width="${width+1.4}" height="${bottom-top+2}" fill="none"/><rect class="vote-bar-hit" x="${lo}" y="${top}" width="${hi-lo}" height="${bottom-top+2}" fill="transparent" aria-hidden="true"/></g>`;
  }).join('');
- const ticks=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join(''),legend=Object.entries(voteMode).map(([key,[label]])=>`<span><i style="--swatch:${palette[key]}"></i>${safe(label)}</span>`).join('');
- const caption=en?'Out of 120 seats. Dashed cap: abstentions unverified. Blank space is not a vote category.':'מתוך 120 מושבים. קו מקווקו: מספר הנמנעים לא אומת. השטח הריק אינו קטגוריית הצבעה.';
- const css=`<style>.lower-vote-bar{cursor:pointer;outline:none}.hist-svg .vote-bar-percent{font-size:${fontSize}px;font-weight:700;fill:#fff;text-anchor:middle;dominant-baseline:central;direction:ltr;unicode-bidi:isolate;pointer-events:none}.vote-bar-unknown{stroke:var(--tx);stroke-width:1.2;stroke-dasharray:2 2;pointer-events:none}.vote-bar-outline{visibility:hidden;stroke:var(--hist-period-ink);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}.lower-vote-bar.vote-selected .vote-bar-outline,.lower-vote-bar:focus-visible .vote-bar-outline{visibility:visible}.lower-vote-bar:focus-visible .vote-bar-outline{stroke-width:1.8}</style>`;
- return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span>${resizeChartButton('vote',chartLabels.vote)}</div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`${css}${axes}${marks}${ticks}`);
+ const ticks=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join(''),legend=series.map(key=>`<span><i style="--swatch:${palette[key]}"></i>${safe(voteMode[key][0])}</span>`).join('');
+ const caption=en?'For or against only. Lines below offset bars point to the vote date.':'בעד ונגד בלבד. הקווים מתחת לעמודות שהוזזו מצביעים על תאריך ההצבעה.';
+ const css=`<style>.lower-vote-bar{cursor:pointer;outline:none}.hist-svg .vote-bar-percent{font-size:${fontSize}px;font-weight:700;text-anchor:middle;dominant-baseline:central;direction:ltr;unicode-bidi:isolate;pointer-events:none}.hist-svg .vote-bar-yes{fill:#000}.hist-svg .vote-bar-no{fill:#fff}.vote-midline{stroke:var(--tx);stroke-opacity:.29;stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke;pointer-events:none}.vote-date-leader{fill:none;stroke:var(--mut);stroke-opacity:.66;stroke-width:.85;vector-effect:non-scaling-stroke;pointer-events:none}.vote-bar-outline{visibility:hidden;stroke:var(--hist-period-ink);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}.lower-vote-bar.vote-selected .vote-bar-outline,.lower-vote-bar:focus-visible .vote-bar-outline{visibility:visible}.lower-vote-bar:focus-visible .vote-bar-outline{stroke-width:1.8}</style>`;
+ return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span>${resizeChartButton('vote',chartLabels.vote)}</div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`${css}${axes}${marks}<line class="vote-midline" aria-hidden="true" x1="${left}" x2="${right}" y1="${y(.5)}" y2="${y(.5)}"/>${ticks}`);
 }
 
 function lowerHomicideChart(mkSvg,x,years,left,right,compact){
@@ -302,7 +320,7 @@ function lowerChartClick(e){
  const toggle=e.target.closest('[data-lower-chart]');if(toggle){const k=toggle.dataset.lowerChart;if(charts.has(k))charts.delete(k);else charts.add(k);trackGovTimeline('gov_timeline_filter',{filter_kind:'lower_chart',filter_value:k,filter_state:charts.has(k)?'on':'off'});if(k===tip.dataset.kind&&!charts.has(k))setTip(null);draw();return;}
  const econ=e.target.closest('[data-econ-key]');if(econ){const k=econ.dataset.econKey,row=econConfig[k].rows[+econ.dataset.econIndex];setEventExpanded(null);clearChartHover();tip.dataset.kind=k;setTip(econConfig[k].title,String(row[0]),econBody(k,row),...econSources(k,row[0]));tip.scrollIntoView({block:'nearest'});return;}
  const target=e.target.closest('[data-vote-index]');if(!target)return;const i=+target.dataset.voteIndex, row=voteRows[i],g=D.g[i];if(knFilter!==null&&kn[i]!==knFilter){knFilter=null;statSelection=null;}chooseGov(i);trackGovTimeline('gov_timeline_select',{government_number:g.n,control:'investiture_chart'});setEventExpanded(null);clearChartHover();tip.dataset.kind='vote';
- const details=Object.values(voteMode).map(([label],k)=>`${label}: ${row[k]===null?(en?'Unverified':'לא אומת'):`${row[k]} / ${voteDen} (${votePct(row[k])})`}`).join(' · ');
+ const details=voteOpinionDetails(row);
  setTip(`${chartLabels.vote} · ${en?'Government':'ממשלה'} ${g.n}`,date(row[3]),details,row[4]);tip.scrollIntoView({block:'nearest'});
 }
 function lowerChartKey(e){if(['Enter',' '].includes(e.key)&&e.target.closest('[data-vote-index],[data-econ-key]')){e.preventDefault();lowerChartClick(e);}}
