@@ -4,11 +4,11 @@ const day=s=>Date.parse(s+'T00:00:00Z'), yr=y=>day(`${y}-07-01`), date=s=>dateFm
 const firstDeathsYear=1950;for(const key of ['civilian','memorial'])data[key]=data[key].filter(([y])=>y>=firstDeathsYear);
 const host=root.querySelector('.hist-panels'), tip=root.querySelector('.hist-detail'), eventList=root.querySelector('.hist-event-list');
 const lang=document.documentElement.lang, en=lang==='en';
-const charts=new Set(['deaths']);
-const chartOrder=['deaths','homicide','growth','inflation','defense','vote'];
+const charts=new Set(new URLSearchParams(location.search).get('chart')==='roads'?['roads']:['deaths']);
+const chartOrder=['deaths','homicide','roads','growth','inflation','defense','vote'];
 let inflationFocus=true;
 const homicideRows={"files":[[1970,46],[1971,31],[1972,49],[1973,27],[1974,49],[1975,44],[1976,55],[1977,55],[1978,59],[1979,58],[1980,80],[1981,84],[1982,74],[1983,75],[1984,77],[1985,86],[1986,73],[1987,58],[1988,70],[1989,122],[1990,107],[1991,100],[1992,91],[1993,96],[1995,112],[1996,117],[1997,156],[1998,147],[1999,137]],"vict":[[2000,154],[2001,193],[2002,208],[2003,171],[2004,159],[2005,169],[2006,153],[2007,135],[2008,120],[2009,144],[2010,150],[2011,147],[2012,128],[2013,131],[2014,129],[2015,120],[2016,110],[2017,136],[2018,124],[2019,142],[2020,147],[2021,173],[2022,147],[2023,300],[2024,282],[2025,308]],"partial":[2026,254]};
-const chartLabels=en?{deaths:'Deaths',homicide:'Homicide',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation'}:{deaths:'הרוגים',homicide:'רצח',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה'};
+const chartLabels=en?{deaths:'Deaths',homicide:'Homicide',roads:'Road deaths',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation'}:{deaths:'הרוגים',homicide:'רצח',roads:'הרוגים בתאונות דרכים',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה'};
 const eventExpandSlot=root.querySelector('.hist-events-expand-slot'),listWrap=eventList.closest('details'),listScroll=eventList.closest('.hist-list-scroll'),listEmpty=root.querySelector('.hist-list-empty');
 const catColors=['var(--hist-state)','var(--hist-agreement)','var(--hist-soc)','var(--hist-pol)','var(--hist-disaster)','var(--hist-war)'];
 const setTip=(title,meta,body,url,extra)=>{tip.replaceChildren();tip.hidden=!title;for(const [tag,text] of [['b',title],['small',meta],['p',body]]){if(text){const n=document.createElement(tag);n.textContent=text;tip.append(n)}}for(const [link,label] of [[url,'Source'],[extra,'Additional source']]){if(!link)continue;const a=document.createElement('a');a.href=link;a.textContent=label;a.target='_blank';a.rel='noopener';tip.append(a)}};
@@ -179,7 +179,7 @@ function draw(){
  host.prepend(document.createRange().createContextualFragment(eventSvg));
  const control=host.querySelector('.hist-chart-controls');
  let after=host.querySelector('.hist-chart-rows');if(!after){after=document.createElement('div');after.className='hist-chart-rows';host.append(after);}
- const renderChart={deaths:()=>deathsHeading+annual,homicide:()=>lowerHomicideChart(mkSvg,x,years,L,W-R,compact),vote:()=>lowerVoteChart(mkSvg,x,years,L,W-R,compact)};
+ const renderChart={deaths:()=>deathsHeading+annual,homicide:()=>lowerHomicideChart(mkSvg,x,years,L,W-R,compact),roads:()=>lowerRoadChart(mkSvg,x,years,L,W-R,compact),vote:()=>lowerVoteChart(mkSvg,x,years,L,W-R,compact)};
  after.innerHTML=chartOrder.filter(k=>charts.has(k)).map(k=>renderChart[k]?.()??lowerEconomicChart(k,mkSvg,x,years,L,W-R,compact)).join('');
  for(const note of root.querySelectorAll('.hist-series-note,.hist-casualty-caveat'))note.hidden=!charts.has('deaths');
  for(const button of control.querySelectorAll('button'))button.setAttribute('aria-pressed',String(charts.has(button.dataset.lowerChart)));
@@ -231,7 +231,7 @@ function lowerEconomicChart(k,mkSvg,x,years,left,right,compact){
 
 function initChartControls(){
  const controls=document.createElement('div');controls.className='hist-chart-controls';controls.dir=en?'ltr':'rtl';controls.setAttribute('role','group');controls.setAttribute('aria-label',en?'Timeline charts':'תרשימים בציר');
- const short=en?{vote:'Votes',defense:'Spend',inflation:'Inflation',growth:'Growth',homicide:'Murder',deaths:'Deaths'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה',homicide:'רצח',deaths:'הרוגים'};
+ const short=en?{vote:'Votes',defense:'Spend',inflation:'Inflation',growth:'Growth',homicide:'Murder',roads:'Roads',deaths:'Deaths'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה',homicide:'רצח',roads:'דרכים',deaths:'הרוגים'};
  for(const k of chartOrder){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.innerHTML=`<span class="chart-full" aria-hidden="true">${safe(chartLabels[k])}</span><span class="chart-short" aria-hidden="true">${safe(short[k])}</span>`;button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));controls.append(button);}host.append(controls);
 }
 function voteOpinion(row){
@@ -283,6 +283,26 @@ function lowerVoteChart(mkSvg,x,years,left,right,compact){
  return `<div class="hist-votes-legend" dir="${en?'ltr':'rtl'}"><b>${chartLabels.vote}</b>${legend}<span>${caption}</span>${resizeChartButton('vote',chartLabels.vote)}</div>`+mkSvg('hist-votes-svg',H,chartLabels.vote,`${css}${axes}${marks}<line class="vote-midline" aria-hidden="true" x1="${left}" x2="${right}" y1="${y(.5)}" y2="${y(.5)}"/>${ticks}`);
 }
 
+const roadRows=[[1949,186],[1950,228],[1951,212],[1952,228],[1953,174],[1954,184],[1955,134],[1956,155],[1957,219],[1958,207],[1959,200],[1960,176],[1961,244],[1962,250],[1963,289],[1964,325],[1965,336],[1966,297],[1967,376],[1968,407],[1969,439],[1970,529],[1971,623],[1972,651],[1973,683],[1974,716],[1975,756],[1976,725],[1977,736],[1978,716],[1979,643],[1980,523],[1981,534],[1982,465],[1983,510],[1984,497],[1985,496],[1986,528],[1987,600],[1988,590],[1989,539],[1990,525],[1991,542],[1992,625],[1993,633],[1994,685],[1995,709],[1996,601],[1997,627],[1998,636],[1999,549],[2000,516],[2001,565],[2002,548],[2003,480],[2004,505],[2005,465],[2006,439],[2007,415],[2008,433],[2009,346],[2010,375],[2011,382],[2012,290],[2013,309],[2014,319],[2015,356],[2016,377],[2017,364],[2018,317],[2019,355],[2020,305],[2021,364],[2022,351],[2023,361],[2024,439],[2025,459]];
+const roadSources={"historic":"https://www.cbs.gov.il/he/mediarelease/DocLib/2020/355/27_20_355t1.pdf","definitions":"https://www.cbs.gov.il/he/mediarelease/DocLib/2020/024/27_20_024b.pdf","recent":"https://www.cbs.gov.il/he/mediarelease/DocLib/2026/025/27_26_025b.pdf","final24":"https://www.cbs.gov.il/he/mediarelease/DocLib/2025/230/27_25_230b.pdf","final25":"https://www.cbs.gov.il/he/mediarelease/DocLib/2026/176/27_26_176b.pdf"};
+const roadSourceKey=y=>y===2025?"final25":y===2020||y===2024?"final24":[2018,2021,2022,2023].includes(y)?"recent":"historic";
+function lowerRoadChart(mkSvg,x,years,left,right,compact){
+ const title=chartLabels.roads, top=22,bottom=chartTall('roads',compact?113:137,compact?210:230),H=bottom+22,y=n=>+(bottom-n*(bottom-top)/800).toFixed(2),px=a=>x(yr(a)),color='var(--hist-road)';
+ const axes=[0,200,400,600,800].map(n=>`<line class="hist-rule${n?'':' zero'}" x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}"/><text text-anchor="end" x="${left-4}" y="${y(n)+3}">${n}</text>`).join('');
+ const lines=[roadRows.filter(([v])=>v<1975),roadRows.filter(([v])=>v>=1975&&v<2003),roadRows.filter(([v])=>v>=2003)].map(list=>`<path class="road-series" d="${list.map(([a,n],i)=>`${i?'L':'M'}${px(a)} ${y(n)}`).join(' ')}"/>`).join('');
+ const breakAt=(yr,label)=>`<line class="road-break" x1="${x(day(`${yr}-01-01`))}" x2="${x(day(`${yr}-01-01`))}" y1="${top-7}" y2="${bottom}"/><text class="road-break-note" x="${x(day(`${yr}-01-01`))+24}" y="${top-8}">${safe(label)}</text>`;
+ const breaks=breakAt(1975,en?'1975: West Bank added':'1975: כיסוי כולל יו״ש')+breakAt(2003,en?'2003: 30-day rule':'2003: כלל 30 יום');
+ const points=roadRows.map(([a,n],i)=>{const lo=x(day(`${a}-01-01`)),hi=x(day(`${a+1}-01-01`)),label=en?`${a}: ${format.format(n)} people killed`:`${a}: ${format.format(n)} הרוגים`;
+  return `<g class="road-mark" role="button" tabindex="0" aria-label="${safe(label)}" data-road-index="${i}" data-road-year="${a}" data-road-value="${n}" data-chart-tip="${safe(label)}"><rect class="road-hit" x="${lo}" width="${hi-lo}" y="${top}" height="${bottom-top}" fill="transparent"/><circle cx="${px(a)}" cy="${y(n)}" r="2.65" fill="${color}" pointer-events="none"/></g>`;}).join('');
+ const labels=chartValueLabels([{name:title,color,points:roadRows.map(([a,n])=>({date:a,v:n,x:px(a),y:y(n),text:format.format(n)}))}],left,right,bottom);
+ const ticks=years.map(a=>`<text x="${x(day(`${a}-01-01`))}" y="${H-5}" text-anchor="middle">${a}</text>`).join('');
+ const caption=en?'People killed by crash year · CBS, 1949–2025':'בני אדם שנהרגו לפי שנת התאונה · הלמ״ס, 1949–2025';
+ const label=en?'Sources and coverage changes':'מקורות ושינויי כיסוי';
+ return `<div class="hist-votes-legend hom-legend road-legend" dir="${en?'ltr':'rtl'}"><b>${title}</b><span><i style="--swatch:${color}"></i>${caption.replace("1949–2025","<bdi>1949–2025</bdi>")}</span><button type="button" class="hom-info" data-road-info aria-haspopup="dialog" aria-controls="roads-method" aria-expanded="false" aria-label="${safe(label)}" title="${safe(label)}"><span aria-hidden="true">i</span></button>${resizeChartButton('roads',title)}</div>`+mkSvg('hist-econ-svg hist-roads-svg',H,title,`<rect class="hist-selected-period" aria-hidden="true"/>${axes}${breaks}${lines}${points}${labels}${ticks}`);
+}
+const roadDialog=document.getElementById('roads-method');
+roadDialog.addEventListener('close',()=>{const b=host.querySelector('[data-road-info]');b?.setAttribute('aria-expanded','false');b?.focus({preventScroll:true});});
+
 function lowerHomicideChart(mkSvg,x,years,left,right,compact){
  const files=homicideRows.files,vict=homicideRows.vict,[partialYear,partial]=homicideRows.partial;
  const title=en?'Homicide in Israel: cases and victims':'רצח בישראל: תיקים ונרצחים';
@@ -305,6 +325,9 @@ function lowerHomicideChart(mkSvg,x,years,left,right,compact){
 const homicideDialog=document.getElementById('homicide-method');
 homicideDialog.addEventListener('close',()=>{const b=host.querySelector('[data-hom-info]');b?.setAttribute('aria-expanded','false');b?.focus({preventScroll:true});});
 function lowerChartClick(e){
+ const infoRoad=e.target.closest('[data-road-info]');if(infoRoad){infoRoad.setAttribute('aria-expanded','true');roadDialog.showModal();return;}
+ const pointRoad=e.target.closest('[data-road-index]');if(pointRoad){const [a,n]=roadRows[+pointRoad.dataset.roadIndex];setEventExpanded(null);clearChartHover();tip.dataset.kind='roads';setTip(chartLabels.roads,String(a),en?`${format.format(n)} people killed in crashes that year.`:`${format.format(n)} בני אדם נהרגו בתאונות דרכים באותה שנה.`,roadSources[roadSourceKey(a)]);tip.scrollIntoView({block:'nearest'});return;}
+
  const info=e.target.closest('[data-hom-info]');if(info){info.setAttribute('aria-expanded','true');homicideDialog.showModal();return;}
 
  const enlarge=e.target.closest('[data-chart-enlarge]');
@@ -323,7 +346,7 @@ function lowerChartClick(e){
  const details=voteOpinionDetails(row);
  setTip(`${chartLabels.vote} · ${en?'Government':'ממשלה'} ${g.n}`,date(row[3]),details,row[4]);tip.scrollIntoView({block:'nearest'});
 }
-function lowerChartKey(e){if(['Enter',' '].includes(e.key)&&e.target.closest('[data-vote-index],[data-econ-key]')){e.preventDefault();lowerChartClick(e);}}
+function lowerChartKey(e){if(['Enter',' '].includes(e.key)&&e.target.closest('[data-vote-index],[data-econ-key],[data-road-index]')){e.preventDefault();lowerChartClick(e);}}
 
 function selectPoint(e){
  const el=e.target.closest('[data-event],[data-point]');if(!el)return;host.querySelectorAll('.is-active').forEach(x=>x.classList.remove('is-active'));el.closest('.hist-year-stack')?.classList.add('is-active');
