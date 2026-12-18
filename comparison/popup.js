@@ -6,7 +6,7 @@
  dialog.id='term-comparison-popup';dialog.setAttribute('aria-label',t('השוואת ממשלות','Compare governments'));
  const ui=document.createElement('div');ui.dir=t('rtl','ltr');dialog.append(ui);
  const shadow=ui.attachShadow({mode:'open'});
- for(const path of ['outcome-styles.css?v=gov-comparison-live-20261218','comparison.css?v=one-click-20261218','popup.css?v=gov-comparison-live-20261218']){
+ for(const path of ['outcome-styles.css?v=gov-comparison-live-20261218','comparison.css?v=one-click-20261218','popup.css?v=gov-benchmark-label-20261218']){
   const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(path,base);shadow.append(link);
  }
  const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<header class="bar"><h2>${t('השוואת ממשלות','Compare governments')}</h2><button type="button" autofocus>${t('סגירה','Close')}</button></header><div class="pickers" role="group" aria-label="${t('בחירת ממשלות להשוואה','Choose governments to compare')}"><label>${t('ממשלה א׳','Government A')}<select data-pick="a"></select></label><label>${t('ממשלה ב׳','Government B')}<select data-pick="b"></select></label></div><div class="quick" role="group" aria-label="${t('השוואות זמינות בפריוויו','Available preview comparisons')}"><button type="button" data-pair="34-35">${t('34 מול 35','34 vs 35')}</button><button type="button" data-pair="37-38">${t('37 מול 38','37 vs 38')}</button></div><div class="view-switch" hidden role="group" aria-label="${t('בסיס ההשוואה','Comparison window')}"><button type="button" data-view="matched">${t('שנה ראשונה','First year')}</button><button type="button" data-view="completed">${t('כהונות שהסתיימו','Completed terms')}</button></div><p class="window" role="status"></p><div class="result"></div>`;shadow.append(panel);document.body.append(dialog);
@@ -52,7 +52,7 @@
    return;
   }
   result.innerHTML=`<p class="empty">${t('טוען נתוני השוואה…','Loading comparison data…')}</p>`;
-  if(!loading)loading=fetch(new URL('popup-data.json?v=gov-comparison-live-20261218',base)).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{payload=data[lang];show();}).catch(()=>{loading=null;if(request!==version){show();return;}const retry=document.createElement('button');retry.type='button';retry.className='weekly-jump';retry.textContent=t('הנתונים לא נטענו. ניסיון נוסף','The data did not load. Try again');retry.addEventListener('click',show);const message=document.createElement('p');message.className='empty';message.append(retry);result.replaceChildren(message);});
+  if(!loading)loading=fetch(new URL('popup-data.json?v=gov-benchmark-label-20261218',base)).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{payload=data[lang];show();}).catch(()=>{loading=null;if(request!==version){show();return;}const retry=document.createElement('button');retry.type='button';retry.className='weekly-jump';retry.textContent=t('הנתונים לא נטענו. ניסיון נוסף','The data did not load. Try again');retry.addEventListener('click',show);const message=document.createElement('p');message.className='empty';message.append(retry);result.replaceChildren(message);});
  }
  close.addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{if(opener?.isConnected)opener.focus({preventScroll:true});});
