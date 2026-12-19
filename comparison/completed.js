@@ -1,6 +1,6 @@
 (()=>{
  'use strict';
- const inputUrl=new URL('term-input.json?v=gov-reviewed-batch-live-20261219',document.currentScript.src), en=document.documentElement.lang==='en', t=(h,e)=>en?e:h;
+ const inputUrl=new URL('term-input.json?v=grok-review-a-live-20261219',document.currentScript.src), en=document.documentElement.lang==='en', t=(h,e)=>en?e:h;
  const loc=en?'en-GB':'he-IL', utc=864e5, num=(n,d=2)=>new Intl.NumberFormat(loc,{minimumFractionDigits:d,maximumFractionDigits:d}).format(n).replaceAll('-','−');
  const signed=(n,d=2)=>`${n>=.5*10**(-d)?'+':''}${num(Math.abs(n)<.5*10**(-d)?0:n,d)}`;
  const iso=d=>d.toISOString().slice(0,10), year=s=>+s.slice(0,4), date=s=>new Date(s+'T00:00:00Z'), L=s=>`<bdi dir="ltr">${s}</bdi>`;
@@ -230,7 +230,7 @@
    const headline=`<span class="gov-headline${highlight?' is-favoured':''}" dir="ltr"><bdi class="gov-primary-number" dir="ltr">${fig(v)}</bdi></span>${highlight?`<span class="gov-ellipse-sr"> (${winnerDescription})</span>`:''}`;
    return `<div class="${v.estimateKind?'term-estimate':'term-dated'}"${v.estimateKind?` data-estimate="${v.estimateKind}"`:''}>${v.estimateKind?`<span class="term-estimate-tag">${label}</span>`:''}<strong class="term-value neutral term-estimate-value">${headline}</strong><span class="period">${L(v.shortPeriod)}</span>${detailLine(v,id)}</div>`;
   }
-  if(!v){const has=P[12].length;return `<strong class="missing">${t('אין נתון מתאים','No usable figure')}</strong>${!has?`<small class="period">${t('אין כיסוי מתאים','No matching coverage')}</small>`:''}`;}
+  if(!v){const has=P[12].length;return `<strong class="missing">${t('אין נתון להשוואה','No comparable data')}</strong>${!has?`<small class="period">${t('אין כיסוי מתאים','No matching coverage')}</small>`:''}`;}
   const magnitude=v.endpoints?(signed(v.v)+(v.ratio?'%':'')):fig(v);
   const suffix=v.endpoints&&!v.ratio?`<small class="gov-delta-unit" dir="auto">${t('נק׳ אחוז','pp')}</small>`:'';
   const meaning=v.endpoints?changeMeaning(changeKind(id,v.v)):'';

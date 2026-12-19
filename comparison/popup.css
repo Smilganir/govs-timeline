@@ -1,4 +1,4 @@
-:host{display:block;color-scheme:light;--page:#f1f1ed;--card:#fcfcf8;--ink:#27313a;--muted:#53616a;--line:#d7ddd8;--positive:#286044;--negative:#963b47;--neutral:#505c66;--accent:#364b5a;--focus:#155b8b;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+:host{display:block;color-scheme:light;--page:#f1f1ed;--card:#fcfcf8;--ink:#27313a;--muted:#53616a;--line:#d7ddd8;--positive:#286044;--negative:#852844;--neutral:#505c66;--accent:#364b5a;--focus:#155b8b;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,Arial,sans-serif}
 :host([dir=rtl]) .endpoints{text-align:center}
 .panel{padding:0 clamp(10px,3vw,25px) 16px}
 .bar{position:sticky;inset-block-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--page);padding:9px 0;border-bottom:1px solid var(--line)}
@@ -140,3 +140,8 @@
 @media(pointer:coarse){.gov-picker-option{min-height:38px}}
 @media(max-width:560px){.pickers .picker-field{font-size:0;gap:0}.gov-picker-trigger{min-width:0;width:100%;font-size:13px}}
 @media(max-height:460px){.pickers .picker-field{font-size:0}.gov-picker-trigger{min-width:0;width:100%;min-height:25px;font-size:12px}.gov-picker-trigger .gov-picker-face{inline-size:18px;block-size:18px}}
+
+/* Keep category and metric boundaries clear without a second sticky bar. */
+.result .block-heading{padding:2px 6px;background:#e5ebe7;border-inline-start:2px solid #aab8b9;border-radius:3px}
+.result .compare tbody>tr+tr:not(.section-window)>:is(th,td){border-block-start-color:#afbcb7}
+.result .term-bench,.result .benchmark,.result .benchmark-reading,.result .comparison+.comparison{border-top-style:solid;border-top-color:var(--line)}
