@@ -44,7 +44,7 @@ function syncChartGroups(control){
  }
 }
 let inflationFocus=true;
-const homicideRows={"files":[[1970,46],[1971,31],[1972,49],[1973,27],[1974,49],[1975,44],[1976,55],[1977,55],[1978,59],[1979,58],[1980,80],[1981,84],[1982,74],[1983,75],[1984,77],[1985,86],[1986,73],[1987,58],[1988,70],[1989,122],[1990,107],[1991,100],[1992,91],[1993,96],[1995,112],[1996,117],[1997,156],[1998,147],[1999,137]],"vict":[[2000,154],[2001,193],[2002,208],[2003,171],[2004,159],[2005,169],[2006,153],[2007,135],[2008,120],[2009,144],[2010,150],[2011,147],[2012,128],[2013,131],[2014,129],[2015,120],[2016,110],[2017,136],[2018,124],[2019,142],[2020,147],[2021,173],[2022,147],[2023,300],[2024,282],[2025,308]],"partial":[2026,193]};
+const homicideRows={"files":[[1970,46],[1971,31],[1972,49],[1973,27],[1974,49],[1975,44],[1976,55],[1977,55],[1978,59],[1979,58],[1980,80],[1981,84],[1982,74],[1983,75],[1984,77],[1985,86],[1986,73],[1987,58],[1988,70],[1989,122],[1990,107],[1991,100],[1992,91],[1993,96],[1995,112],[1996,117],[1997,156],[1998,147],[1999,137]],"vict":[[2000,154],[2001,193],[2002,208],[2003,171],[2004,159],[2005,169],[2006,153],[2007,135],[2008,120],[2009,144],[2010,150],[2011,147],[2012,128],[2013,131],[2014,129],[2015,120],[2016,110],[2017,136],[2018,124],[2019,142],[2020,147],[2021,173],[2022,148],[2023,300],[2024,282],[2025,308]],"partial":[2026,193]};
 const chartLabels=en?{deaths:'Deaths',homicide:'Homicide',roads:'Road deaths',vote:'Investiture votes',growth:'GDP growth per person',defense:'Public consumption',inflation:'Inflation',aliyah:'Aliyah',unemployment:'Unemployment',deficit:'General government deficit (% of GDP)',migration:'Aliyah, return and emigration',poverty:'Poverty and inequality'}:{deaths:'חללים והרוגי איבה',homicide:'רצח',roads:'הרוגים בתאונות דרכים',vote:'הצבעת כינון',growth:'צמיחה לנפש',defense:'צריכה ציבורית',inflation:'אינפלציה',aliyah:'עלייה',unemployment:'אבטלה',deficit:'גירעון הממשלה הרחבה (% מהתמ״ג)',migration:'עלייה, חזרה וירידה מהארץ',poverty:'עוני ואי־שוויון'};
 const annualData=globalThis.govAnnualMetrics;
 const benchmarkData=globalThis.govBenchmarkData;
@@ -546,7 +546,7 @@ function lowerEconomicChart(k,mkSvg,x,years,left,right,compact){
 
 function initChartControls(){
  const controls=document.createElement('div');controls.className='hist-chart-controls';controls.dir=en?'ltr':'rtl';controls.setAttribute('role','group');controls.setAttribute('aria-label',en?'Timeline charts':'תרשימים בציר');
- const short=en?{vote:'Votes',defense:'Spend',inflation:'Inflation',growth:'Growth',homicide:'Murder',roads:'Roads',deaths:'Deaths',aliyah:'Aliyah',unemployment:'Unemp.',deficit:'Deficit',migration:'Migration',poverty:'Poverty'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה',homicide:'רצח',roads:'דרכים',deaths:'חללים והרוגי איבה',aliyah:'עלייה',unemployment:'אבטלה',deficit:'גירעון',migration:'הגירה',poverty:'עוני'};
+ const compactLabel=en?{vote:'Votes',defense:'Spending',inflation:'Inflation',growth:'GDP per person',homicide:'Homicide',roads:'Road deaths',deaths:'Deaths',unemployment:'Unemployment',deficit:'Gov. deficit',migration:'Migration',poverty:'Poverty'}:{vote:'כינון',defense:'צריכה',inflation:'אינפלציה',growth:'צמיחה לנפש',homicide:'רצח',roads:'הרוגי דרכים',deaths:'חללים ואיבה',unemployment:'אבטלה',deficit:'גירעון הממשלה',migration:'הגירה',poverty:'עוני'};
  const group=document.createElement('div');group.className='chart-group-shortcuts';group.dir=controls.dir;group.setAttribute('role','group');group.setAttribute('aria-label',en?'Charts by topic':'גרפים לפי נושא');
  const members=document.createElement('div');members.className='chart-group-members';members.dir=controls.dir;const sections={};
  for(const [key,keys] of Object.entries(chartGroups)){
@@ -555,16 +555,19 @@ function initChartControls(){
  }
  const upper=document.createElement('div');upper.className='chart-controls-top';
  const lower=document.createElement('div');lower.className='chart-controls-bottom';lower.id='hist-metrics-chip-row';lower.dataset.foldMetrics='';
- const presets=document.createElement('div');presets.className='chart-controls-presets';group.id='hist-metrics-presets';group.dataset.foldMetrics='';
- const fold=document.createElement('button');fold.type='button';fold.className='hist-card-toggle hist-metrics-toggle';fold.dir=controls.dir;fold.setAttribute('aria-controls','hist-metrics-presets hist-metrics-chip-row hist-metrics-charts');fold.setAttribute('aria-expanded','true');
+ group.id='hist-metrics-presets';group.dataset.foldMetrics='';
+ const fold=document.createElement('button');fold.type='button';fold.className='hist-card-toggle hist-metrics-toggle';fold.dir=controls.dir;fold.setAttribute('aria-controls','hist-metrics-presets hist-metrics-chip-row hist-metrics-votes hist-metrics-charts');fold.setAttribute('aria-expanded','true');
  fold.innerHTML=`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg><span>${en?'Metrics':'מדדים'}</span>`;
  fold.addEventListener('click',()=>{metricsOpen=!metricsOpen;fold.setAttribute('aria-expanded',String(metricsOpen));for(const node of host.querySelectorAll('[data-fold-metrics]'))node.hidden=!metricsOpen;if(!metricsOpen&&tip.dataset.kind&&tip.dataset.kind!=='event')setTip(null);clearChartHover();draw();});
- presets.append(group,fold);
  const annualButtons=document.createElement('div');annualButtons.className='chart-standalone';annualButtons.dir='ltr';
- controls.append(upper,lower);upper.append(annualButtons,presets);lower.append(members);syncChartGroups(controls);
- for(const k of chartOrder){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.innerHTML=`<span class="chart-full" aria-hidden="true">${safe(chartLabels[k])}</span><span class="chart-short" aria-hidden="true">${safe(short[k])}</span>`;button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));const section=Object.keys(chartGroups).find(key=>chartGroups[key].includes(k));if(section)sections[section].append(button);else lower.prepend(button);}const clear=document.createElement('button');clear.type='button';clear.dataset.clearLowerCharts='';clear.textContent=en?'Clear':'נקה';clear.setAttribute('aria-label',en?'Clear selected charts':'נקה את בחירת הגרפים');clear.hidden=!hasExtraChart();annualButtons.append(clear);
+ controls.append(upper,lower,annualButtons);upper.append(fold,group);lower.append(members);syncChartGroups(controls);
+ for(const k of chartOrder){const button=document.createElement('button');button.type='button';button.dir=en?'ltr':'rtl';button.dataset.lowerChart=k;button.textContent=compactLabel[k]||chartLabels[k];button.title=chartLabels[k];button.setAttribute('aria-label',chartLabels[k]);button.setAttribute('aria-pressed',String(charts.has(k)));const section=Object.keys(chartGroups).find(key=>chartGroups[key].includes(k));if(section)sections[section].append(button);else {button.dataset.foldMetrics='';upper.append(button);}}const clear=document.createElement('button');clear.type='button';clear.dataset.clearLowerCharts='';clear.textContent=en?'Clear':'נקה';clear.setAttribute('aria-label',en?'Clear selected charts':'נקה את בחירת הגרפים');clear.hidden=!hasExtraChart();annualButtons.append(clear);
  const compare=document.createElement('button');compare.type='button';compare.className='term-compare-entry';compare.dir=en?'ltr':'rtl';compare.setAttribute('aria-haspopup','dialog');compare.setAttribute('aria-controls','term-comparison-popup');const label=en?'Compare governments':'השוואת ממשלות';compare.setAttribute('aria-label',label);const full=document.createElement('span');full.className='term-compare-long';full.textContent=label;const compact=document.createElement('span');compact.className='term-compare-short';compact.textContent=en?'Compare':'השוואת ממשלות';compare.append(full,compact);const arrow=document.createElement('span');arrow.setAttribute('aria-hidden','true');arrow.className='term-compare-arrow';arrow.textContent='▣';compare.append(arrow);annualButtons.append(compare);
+ const vote=upper.querySelector('[data-lower-chart=vote]'), smallControls=matchMedia('(max-width: 750px)');vote.id='hist-metrics-votes';
+ const placeVote=()=>{const active=document.activeElement===vote;(smallControls.matches?members:upper).append(vote);if(active)vote.focus({preventScroll:true});};
+ placeVote();smallControls.addEventListener('change',placeVote);
  host.append(controls);
+
 }
 function voteOpinion(row){
  const count=row[0]+row[1],yes=Math.round(row[0]*1000/count);
@@ -674,7 +677,12 @@ function applyRangeClip(left,right,width){
  }
 }
 const partialEnd={migration:'2026-11-01',roads:'2026-11-01',homicide:'2026-08-17',growth:'2026-10-01',inflation:'2026-12-01',defense:'2026-10-01',unemployment:'2026-11-01',deaths:'2026-12-19'};
-function filterFromChart(e,mark){
+function selectChartGovernment(i){
+ if(!inGovRange(i))return false;
+ if(knFilter!==null&&kn[i]!==knFilter){knFilter=null;statSelection=null;}
+ chooseGov(i);panTimeline(i);return true;
+}
+function selectGovernmentFromChart(e,mark){
  let dateBasis=mark.dataset.voteDate||null;
  const year=chartMarkYear(mark),coverageEnd=year===2026?partialEnd[mark.dataset.addon||(mark.dataset.deathsYear?'deaths':'')]:null; const svg=mark.ownerSVGElement;
  if(!dateBasis&&year){
@@ -685,18 +693,17 @@ function filterFromChart(e,mark){
  }
  if(!dateBasis)return null;
  const vote=mark.hasAttribute('data-vote-index'),office=eventOffice(dateBasis),i=vote?+mark.dataset.voteIndex:D.g.findIndex(g=>g.n===office.number);
- if(i<0)return {dateBasis,number:null,year,coverageEnd};
- if(rangeFrom!==i||rangeTo!==i){selG=i;setGovRange(i,i);}
+ if(i<0||!selectChartGovernment(i))return {dateBasis,number:null,year,coverageEnd};
  return {dateBasis,number:D.g[i].n,vote,year,coverageEnd};
 }
 function annotateRangePick(gov){
  if(!gov)return;const p=document.createElement('small');p.className='hist-chart-filter-note';
- p.textContent=gov.number?(en?`Filter: Government ${gov.number}, in office on ${date(gov.dateBasis)}. The figure keeps its published coverage.`:`סינון: ממשלה ${gov.number}, שכיהנה ב־${date(gov.dateBasis)}. הנתון נשאר לפי תקופת הפרסום המקורית.`):(en?'Before Government 1. No numbered government selected.':'לפני ממשלה 1. לא נבחרה ממשלה ממוספרת.');
+ p.textContent=gov.number?(en?`Selected: Government ${gov.number}, in office on ${date(gov.dateBasis)}. The figure keeps its published coverage.`:`נבחרה ממשלה ${gov.number}, שכיהנה ב־${date(gov.dateBasis)}. הנתון נשאר לפי תקופת הפרסום המקורית.`):(en?'No government selected within the current range for this date.':'לא נבחרה ממשלה בטווח הנוכחי לתאריך זה.');
  tip.append(p);if(!gov.year||gov.vote)return;
- const first=`${gov.year}-01-01`,last=gov.coverageEnd||`${gov.year+1}-01-01`,choices=D.g.map((g,i)=>[g,i]).filter(([g])=>g.s<last&&(!g.e||g.e>first));if(choices.length<2)return;
+ const first=`${gov.year}-01-01`,last=gov.coverageEnd||`${gov.year+1}-01-01`,choices=D.g.map((g,i)=>[g,i]).filter(([g,i])=>inGovRange(i)&&g.s<last&&(!g.e||g.e>first));if(choices.length<2)return;
  const row=document.createElement('span');row.className='chart-other-govs';row.append(en?'Other governments in this period:':'ממשלות נוספות בתקופה זו:');
  for(const [g,i] of choices){if(g.n===gov.number)continue;const b=document.createElement('button');b.type='button';b.textContent=String(g.n);
-  b.setAttribute('aria-label',en?`Filter to Government ${g.n}`:`סינון לממשלה ${g.n}`);b.addEventListener('click',()=>{p.remove();row.remove();const saved=[...tip.childNodes],kind=tip.dataset.kind;selG=i;setGovRange(i,i);tip.replaceChildren(...saved);tip.dataset.kind=kind;tip.hidden=false;annotateRangePick({year:gov.year,coverageEnd:gov.coverageEnd,number:g.n,dateBasis:g.s>first?g.s:first});tip.scrollIntoView({block:'nearest'});}); row.append(b);
+  b.setAttribute('aria-label',en?`Select Government ${g.n}`:`בחירת ממשלה ${g.n}`);b.addEventListener('click',()=>{p.remove();row.remove();selectChartGovernment(i);annotateRangePick({year:gov.year,coverageEnd:gov.coverageEnd,number:g.n,dateBasis:g.s>first?g.s:first});tip.scrollIntoView({block:'nearest'});}); row.append(b);
  }
  tip.append(row);
 }
@@ -712,7 +719,7 @@ function lowerChartClick(e){
  const unit=e.target.closest('[data-count-unit]');if(unit){const {countUnit:mode,countKey:k}=unit.dataset,oldTop=unit.getBoundingClientRect().top;if(mode===(per100k(k)?'rate':'absolute'))return;countModes.set(k,mode);if(tip.dataset.kind===k)setTip(null);clearChartHover();draw();const next=host.querySelector(`[data-count-key="${k}"][data-count-unit="${mode}"]`);if(next){next.focus({preventScroll:true});const delta=next.getBoundingClientRect().top-oldTop;if(Math.abs(delta)>1)window.scrollBy(0,delta);}return;}
  const info=e.target.closest('[data-chart-info]');if(info){openChartInfo(info);return;}
  const mark=e.target.closest('[data-vote-index],[data-econ-key],[data-road-index],[data-annual-key],[data-addon],[data-hom-year]');
- const gov=mark?filterFromChart(e,mark):null;
+ const gov=mark&&!mark.hasAttribute('data-vote-index')?selectGovernmentFromChart(e,mark):null;
  if(showAddon(e)){annotateRangePick(gov);return;}
  if(mark?.hasAttribute('data-hom-year')){setEventExpanded(null);clearChartHover();tip.dataset.kind='homicide';setTip(chartLabels.homicide,mark.dataset.homYear,mark.dataset.chartTip,undefined);annotateRangePick(gov);return;}
 
@@ -761,7 +768,7 @@ function selectPoint(e){
   if(!fromList)tip.scrollIntoView({block:'nearest'});
   if(hadFocus&&!el.isConnected)host.querySelector(`.hist-mark[data-event="${id}"]`)?.focus({preventScroll:true});
  }
- else {const gov=filterFromChart(e,el);tip.dataset.kind='deaths';setEventExpanded(null);const [a,c]=data.civilian[+el.dataset.point];const m=data.memorial.find(([year])=>year===a)?.[1];setTip('הרוגים לפי שנת פטירה',String(a),`אזרחים: ${format.format(c)} · חללי מערכות ישראל: ${format.format(m)} (כולל מוות לא מבצעי)${a===2026?' · 2026 חלקית (יזכור נבדק ב־18.12; מועד חיתוך אזרחים לא אומת)':''}`,data.btl,`${data.memorialSource}?death_date=${a}&death_date_to=${a}`);const body=tip.querySelector('p');if(body){body.replaceChildren();for(const [k,name,n] of [['civilian','חללים אזרחיים',c],['memorial','חללי מערכות ישראל',m]]){const item=document.createElement('span'),sw=document.createElement('i');item.className=`death-tip-item ${k}`;item.append(sw,`${name}: ${countLabel('deaths',a,n)}${k==='memorial'?' (כולל מוות לא מבצעי)':''}${k==='memorial'&&a===2026?' · כיסוי חלקי':''}`);body.append(item);}if(a===2023)body.append("כל שנת 2023, לא 7 באוקטובר בלבד.");if(a===2026)body.append('2026 חלקית (יזכור, מתחילת השנה נכון ל־18.12.2026)');}const links=tip.querySelectorAll('a:not(.death-idf-context a)');if(links.length===2){links[0].textContent='מקור: ביטוח לאומי';links[1].textContent='מקור: משרד הביטחון (יזכור)';}annotateRangePick(gov);}
+ else {const gov=selectGovernmentFromChart(e,el);tip.dataset.kind='deaths';setEventExpanded(null);const [a,c]=data.civilian[+el.dataset.point];const m=data.memorial.find(([year])=>year===a)?.[1];setTip('הרוגים לפי שנת פטירה',String(a),`אזרחים: ${format.format(c)} · חללי מערכות ישראל: ${format.format(m)} (כולל מוות לא מבצעי)${a===2026?' · 2026 חלקית (יזכור נבדק ב־18.12; מועד חיתוך אזרחים לא אומת)':''}`,data.btl,`${data.memorialSource}?death_date=${a}&death_date_to=${a}`);const body=tip.querySelector('p');if(body){body.replaceChildren();for(const [k,name,n] of [['civilian','חללים אזרחיים',c],['memorial','חללי מערכות ישראל',m]]){const item=document.createElement('span'),sw=document.createElement('i');item.className=`death-tip-item ${k}`;item.append(sw,`${name}: ${countLabel('deaths',a,n)}${k==='memorial'?' (כולל מוות לא מבצעי)':''}${k==='memorial'&&a===2026?' · כיסוי חלקי':''}`);body.append(item);}if(a===2023)body.append("כל שנת 2023, לא 7 באוקטובר בלבד.");if(a===2026)body.append('2026 חלקית (יזכור, מתחילת השנה נכון ל־18.12.2026)');}const links=tip.querySelectorAll('a:not(.death-idf-context a)');if(links.length===2){links[0].textContent='מקור: ביטוח לאומי';links[1].textContent='מקור: משרד הביטחון (יזכור)';}annotateRangePick(gov);}
 
 }
 root.addEventListener('click',lowerChartClick);root.addEventListener('keydown',lowerChartKey);
