@@ -567,6 +567,10 @@ function initChartControls(){
  const vote=upper.querySelector('[data-lower-chart=vote]'), smallControls=matchMedia('(max-width: 750px)');vote.id='hist-metrics-votes';
  const placeVote=()=>{const active=document.activeElement===vote;(smallControls.matches?members:upper).append(vote);if(active)vote.focus({preventScroll:true});};
  placeVote();smallControls.addEventListener('change',placeVote);
+ const toolbar=document.createElement('div');toolbar.className='early-compare-toolbar';toolbar.hidden=true;
+ document.querySelector('#shared-timeline .tl').before(toolbar);
+ const placeCompare=()=>{const active=document.activeElement===compare;toolbar.hidden=!smallControls.matches;(smallControls.matches?toolbar:annualButtons).append(compare);if(active)compare.focus({preventScroll:true});};
+ placeCompare();smallControls.addEventListener('change',placeCompare);
  host.append(controls);
 
 }
